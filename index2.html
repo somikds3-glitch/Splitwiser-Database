@@ -445,7 +445,29 @@
         function expGroup(e) { return e.group || "General"; }
         function expType(e)  { return e.type || "expense"; }   // 'expense' | 'settlement'
         function isSelf(e)   { return e.payer === e.beneficiary; }
-        function inGroup(e, g) { return g === 'All' || expGroup(e) === g; }
+        let scopeGroups = null;   // groups the selected person belongs to (null = no one selected)
+        function inGroup(e, g) {
+            if (g !== 'All') return expGroup(e) === g;
+            return !scopeGroups || scopeGroups.has(expGroup(e));
+        }
+        function groupsOf(name) {
+            const s = new Set();
+            expenses.forEach(e => { if (e.payer === name || e.beneficiary === name) s.add(expGroup(e)); });
+            return s;
+        }
+        // Rebuild the top Group / trip dropdown for the selected person
+        function refreshGroupSelect() {
+            const me = currentMe();
+            scopeGroups = me ? groupsOf(me) : null;
+            let groups = me ? Array.from(scopeGroups)
+                            : Array.from(new Set(expenses.map(expGroup)));
+            if (!me && !groups.includes('General')) groups.unshift('General');
+            groups.sort((a,b)=> (b==='General')-(a==='General') || a.localeCompare(b));
+            const gSel = document.getElementById('groupSelect'); const gVal = gSel.value || 'All';
+            gSel.innerHTML = `<option value="All">${me ? 'All my groups' : 'All'}</option>` +
+                groups.map(g=>`<option value="${esc(g)}">${esc(g)}</option>`).join('');
+            gSel.value = groups.includes(gVal) ? gVal : 'All';
+        }
 
         // =====================================================================
         // DATE HELPERS
@@ -646,7 +668,7 @@
             window.scrollTo(0,0);
         }
 
-        function onMeChange() { renderDashboard(); renderSnapshot(); renderInsights(); renderHistory(); }
+        function onMeChange() { refreshGroupSelect(); renderDashboard(); renderSnapshot(); renderInsights(); renderHistory(); }
         function onGroupChange() { if (activeTab==='dash'){renderDashboard();renderSnapshot();} if(activeTab==='insights') renderInsights(); if(activeTab==='history') renderHistory(); }
         function currentGroup() { const g=document.getElementById('groupSelect'); return g ? g.value : 'All'; }
         function currentMe() { const m=document.getElementById('currentUserSelect'); return m ? m.value : ''; }
@@ -943,7 +965,7 @@
         // =====================================================================
         function openSettle() {
             const g = currentGroup();
-            document.getElementById('settleScope').innerText = g === 'All' ? 'all groups' : g;
+            document.getElementById('settleScope').textContent = g === 'All' ? (currentMe() ? `all of ${currentMe()}'s groups` : 'all groups') : g;
             const bal = computeBalances(expenses, g);
             const plan = simplifyDebts(bal);
             const box = document.getElementById('settleList');
@@ -996,9 +1018,7 @@
 
             // group selector + datalist
             const groups = Array.from(new Set(expenses.map(expGroup))); if (!groups.includes('General')) groups.unshift('General');
-            const gSel = document.getElementById('groupSelect'); const gVal = gSel.value || 'All';
-            gSel.innerHTML = `<option value="All">All</option>` + groups.map(g=>`<option value="${esc(g)}">${esc(g)}</option>`).join('');
-            gSel.value = groups.includes(gVal) || gVal==='All' ? gVal : 'All';
+            refreshGroupSelect();
             document.getElementById('groupList').innerHTML = groups.map(g=>`<option value="${esc(g)}">`).join('');
 
             // history category filter
@@ -1090,13 +1110,13 @@
             const hasUndated = expenses.some(e => expType(e)==='expense' && !expTs(e));
             document.getElementById('snapshotNote').innerHTML =
                 (me ? `Big numbers are ${esc(me)}'s share of expenses; the small line is the whole group. ` : 'Select your name at the top to see your own share. ') +
-                (g==='All'?'Showing all groups. ':`Showing group “${esc(g)}”. `) +
+                (g==='All' ? (me ? `Showing all of ${esc(me)}'s groups. ` : 'Showing all groups. ') : `Showing group “${esc(g)}”. `) +
                 (hasUndated ? 'Some older entries have no date and are excluded from time-based totals.' : '');
         }
 
         function renderInsights() {
             const me = currentMe(); const g = currentGroup();
-            document.getElementById('insightScope').textContent = me ? `${g} · ${me}` : g;
+            document.getElementById('insightScope').textContent = me ? `${g==='All'?'All my groups':g} · ${me}` : g;
             // bar chart
             const series = monthlySeries(expenses, g, me, 6);
             document.getElementById('barChart').innerHTML = buildBarSVG(series);
