@@ -285,7 +285,7 @@
             </div>
 
             <div class="card">
-                <div class="card-header">💰 Spend snapshot</div>
+                <div class="card-header"><span id="snapTitle">💰 Spend snapshot</span></div>
                 <div class="stat-grid">
                     <div class="stat"><div class="stat-label">This week</div><div class="stat-value" id="sWeek">—</div><div class="stat-sub" id="sWeekSub"></div></div>
                     <div class="stat"><div class="stat-label">This month</div><div class="stat-value" id="sMonth">—</div><div class="stat-sub" id="sMonthSub"></div></div>
@@ -309,18 +309,18 @@
             </div>
 
             <div class="card">
-                <div class="card-header">🍩 Categories (this month)</div>
+                <div class="card-header"><span id="donutTitle">🍩 Categories (this month)</span></div>
                 <div id="donutChart" style="display:flex; justify-content:center;"></div>
                 <div id="donutLegend" class="legend"></div>
             </div>
 
             <div class="card">
-                <div class="card-header">🎯 Budgets (this month) <span class="pill">this device</span></div>
+                <div class="card-header"><span id="budgetTitle">🎯 Budgets (this month)</span> <span class="pill">this device</span></div>
                 <div id="budgetList"></div>
             </div>
 
             <div class="card">
-                <div class="card-header">👤 Per-person stats</div>
+                <div class="card-header">👤 Group: per-person stats</div>
                 <div id="personStats"></div>
             </div>
         </div>
@@ -527,13 +527,14 @@
         }
 
         // Category totals for a period (for donut).
-        function categoryTotals(exps, group, period, ref) {
+        function categoryTotals(exps, group, period, ref, me) {
             const map = {};
             exps.forEach(e => {
                 if (expType(e) !== 'expense') return;
                 if (!inGroup(e, group)) return;
                 if (!inPeriod(e, period, ref)) return;
                 if (e.amount <= 0) return;              // ignore refunds in the breakdown
+                if (me && e.beneficiary !== me) return; // only the selected person's share
                 const c = expCat(e);
                 map[c] = (map[c]||0) + e.amount;
             });
@@ -1073,30 +1074,36 @@
                 else if (period==='month') prevRef = addMonths(now,-1);
                 else prevRef = addMonths(now,-12);
                 const prev = periodTotals(expenses, g, period, me, prevRef);
-                document.getElementById('s'+idPrefix).innerText = fmt0(cur.groupTotal);
-                let sub = me ? `you: ${fmt0(cur.myShare)}` : 'select you';
-                if (prev.groupTotal > 0) {
-                    const d = ((cur.groupTotal - prev.groupTotal)/prev.groupTotal)*100;
+                const mainCur  = me ? cur.myShare  : cur.groupTotal;
+                const mainPrev = me ? prev.myShare : prev.groupTotal;
+                document.getElementById('s'+idPrefix).textContent = fmt0(mainCur);
+                let sub = me ? `group: ${fmt0(cur.groupTotal)}` : 'group total';
+                if (mainPrev > 0) {
+                    const d = ((mainCur - mainPrev)/mainPrev)*100;
                     const cls = d>=0?'delta-up':'delta-down';
                     sub += ` · <span class="${cls}">${d>=0?'↑':'↓'}${Math.abs(Math.round(d))}%</span>`;
                 }
                 document.getElementById('s'+idPrefix+'Sub').innerHTML = sub;
             };
             setCard('Week','week'); setCard('Month','month'); setCard('Year','year');
+            document.getElementById('snapTitle').textContent = me ? `💰 ${me}'s spending` : '💰 Group spending';
             const hasUndated = expenses.some(e => expType(e)==='expense' && !expTs(e));
             document.getElementById('snapshotNote').innerHTML =
+                (me ? `Big numbers are ${esc(me)}'s share of expenses; the small line is the whole group. ` : 'Select your name at the top to see your own share. ') +
                 (g==='All'?'Showing all groups. ':`Showing group “${esc(g)}”. `) +
                 (hasUndated ? 'Some older entries have no date and are excluded from time-based totals.' : '');
         }
 
         function renderInsights() {
             const me = currentMe(); const g = currentGroup();
-            document.getElementById('insightScope').innerText = g;
+            document.getElementById('insightScope').textContent = me ? `${g} · ${me}` : g;
             // bar chart
             const series = monthlySeries(expenses, g, me, 6);
             document.getElementById('barChart').innerHTML = buildBarSVG(series);
             // donut
-            const cats = categoryTotals(expenses, g, 'month', new Date());
+            const cats = categoryTotals(expenses, g, 'month', new Date(), me);
+            document.getElementById('donutTitle').textContent = me ? `🍩 ${me}'s categories (this month)` : '🍩 Group categories (this month)';
+            document.getElementById('budgetTitle').textContent = me ? `🎯 ${me}'s budgets (this month)` : '🎯 Group budgets (this month)';
             renderDonut(cats);
             // budgets
             renderBudgets(cats, g);
@@ -1119,6 +1126,7 @@
                 bars += `<rect x="${x+2}" y="${H-padB-hMine}" width="${bw}" height="${hMine}" rx="3" fill="#6366f1"></rect>`;
                 bars += `<text x="${x}" y="${H-padB+15}" font-size="11" fill="#6b7280" text-anchor="middle">${s.label}</text>`;
                 if (s.total>0) bars += `<text x="${x-bw/2-2}" y="${H-padB-hTotal-4}" font-size="9" fill="#6b7280" text-anchor="middle">${Math.round(s.total)}</text>`;
+                if (s.mine>0) bars += `<text x="${x+2+bw/2}" y="${H-padB-hMine-4}" font-size="9" font-weight="700" fill="#4338ca" text-anchor="middle">${Math.round(s.mine)}</text>`;
             });
             return `<svg viewBox="0 0 ${W} ${H}" width="100%" preserveAspectRatio="xMidYMid meet" role="img" aria-label="Monthly spend bar chart">${bars}</svg>`;
         }
@@ -1145,8 +1153,14 @@
             return `<path d="M${x0} ${y0} A${r} ${r} 0 ${large} 1 ${x1} ${y1} L${xi1} ${yi1} A${rr} ${rr} 0 ${large} 0 ${xi0} ${yi0} Z" fill="${color}"></path>`;
         }
 
-        function budgetKey(g){ return 'sw_budgets_' + (g||'All'); }
-        function getBudgets(g){ try { return JSON.parse(localStorage.getItem(budgetKey(g))||'{}'); } catch(e){ return {}; } }
+        function budgetKey(g){ const me = currentMe(); return 'sw_budgets_' + (me ? 'u:' + me + '_' : '') + (g||'All'); }
+        function getBudgets(g){
+            try {
+                const own = localStorage.getItem(budgetKey(g));
+                if (own) return JSON.parse(own);
+                return JSON.parse(localStorage.getItem('sw_budgets_' + (g||'All')) || '{}'); // legacy shared limits
+            } catch(e){ return {}; }
+        }
         function setBudget(g, cat, val){ const b=getBudgets(g); if(val>0) b[cat]=val; else delete b[cat]; try{localStorage.setItem(budgetKey(g), JSON.stringify(b));}catch(e){} renderInsights(); }
         function renderBudgets(cats, g) {
             const b = getBudgets(g);
@@ -1173,11 +1187,13 @@
             const names = Object.keys(stats).filter(n => stats[n].paid>0 || stats[n].share>0);
             const box = document.getElementById('personStats');
             if (!names.length) { box.innerHTML = '<div class="muted-note">No data for this group yet.</div>'; return; }
-            names.sort((a,b)=>stats[b].paid-stats[a].paid);
+            const me = currentMe();
+            names.sort((a,b)=> (b===me)-(a===me) || stats[b].paid-stats[a].paid);
             box.innerHTML = names.map(n => {
                 const s = stats[n]; const netCls = s.net>=0?'money-plus':'money-minus';
-                return `<div class="dash-row">
-                    <div><div style="font-weight:600;">${esc(n)}</div>
+                const mine = n === me;
+                return `<div class="dash-row" style="${mine?'background:#eef2ff;border-radius:10px;padding-left:10px;padding-right:10px;':''}">
+                    <div><div style="font-weight:${mine?800:600};">${esc(n)}${mine?' <span class="pill">you</span>':''}</div>
                     <div class="muted-note">paid ${fmt0(s.paid)} • share ${fmt0(s.share)} • ${s.events} expense${s.events===1?'':'s'}${s.events?` • avg ${fmt0(s.avg)}`:''}</div></div>
                     <span class="${netCls}">${s.net>=0?'+':''}${fmt0(s.net)}</span></div>`;
             }).join('');
