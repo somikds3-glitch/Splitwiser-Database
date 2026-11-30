@@ -212,7 +212,7 @@
                         <select id="categorySelect"></select>
                     </div>
                     <div style="flex:1">
-                        <label class="field">Group / trip</label>
+                        <label class="field">Group / trip <span id="groupHint" class="muted-note" style="font-weight:400;"></span></label>
                         <input list="groupList" id="groupInput" placeholder="General" value="General">
                         <datalist id="groupList"></datalist>
                     </div>
@@ -469,6 +469,19 @@
             gSel.value = groups.includes(gVal) ? gVal : 'All';
         }
 
+        // Keep the Add-form "Group / trip" box in step with the top Group/trip filter.
+        // Pre-fills so you never retype the group you're already viewing, but stays editable
+        // for a one-off entry. force=true means a deliberate action (changing the top filter
+        // or the person) and overrides even the current box; force=false respects active typing.
+        function syncFormGroup(force) {
+            const inp = document.getElementById('groupInput'); if (!inp) return;
+            if (!force && document.activeElement === inp) return;   // don't yank text mid-type
+            const g = currentGroup();
+            inp.value = (g && g !== 'All') ? g : 'General';
+            const hint = document.getElementById('groupHint');
+            if (hint) hint.textContent = (g && g !== 'All') ? '(from filter — editable)' : '';
+        }
+
         // =====================================================================
         // DATE HELPERS
         // =====================================================================
@@ -668,8 +681,8 @@
             window.scrollTo(0,0);
         }
 
-        function onMeChange() { refreshGroupSelect(); renderDashboard(); renderSnapshot(); renderInsights(); renderHistory(); }
-        function onGroupChange() { if (activeTab==='dash'){renderDashboard();renderSnapshot();} if(activeTab==='insights') renderInsights(); if(activeTab==='history') renderHistory(); }
+        function onMeChange() { refreshGroupSelect(); syncFormGroup(true); renderDashboard(); renderSnapshot(); renderInsights(); renderHistory(); }
+        function onGroupChange() { syncFormGroup(true); if (activeTab==='dash'){renderDashboard();renderSnapshot();} if(activeTab==='insights') renderInsights(); if(activeTab==='history') renderHistory(); }
         function currentGroup() { const g=document.getElementById('groupSelect'); return g ? g.value : 'All'; }
         function currentMe() { const m=document.getElementById('currentUserSelect'); return m ? m.value : ''; }
 
@@ -1020,6 +1033,7 @@
             const groups = Array.from(new Set(expenses.map(expGroup))); if (!groups.includes('General')) groups.unshift('General');
             refreshGroupSelect();
             document.getElementById('groupList').innerHTML = groups.map(g=>`<option value="${esc(g)}">`).join('');
+            syncFormGroup(false);   // pre-fill the Add-form group box from the top filter (editable)
 
             // history category filter
             fillSelect('histCategory', ['all', ...CATEGORIES], (document.getElementById('histCategory')||{}).value || 'all', v => v==='all'?'All':v);
@@ -1324,7 +1338,8 @@
             get expenses(){return expenses;}, set expenses(v){expenses=v;},
             computeBalances, simplifyDebts, periodTotals, categoryTotals, monthlySeries,
             personStats, buildExpenseRecords, expTs, expCat, expGroup, expType, inGroup,
-            startOfWeek, startOfMonth, startOfYear, addMonths, periodRange, inPeriod, userNames
+            startOfWeek, startOfMonth, startOfYear, addMonths, periodRange, inPeriod, userNames,
+            syncFormGroup
         };
 
         loadFromCloud();
