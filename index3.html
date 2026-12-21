@@ -1377,8 +1377,9 @@
             const cat = document.getElementById('histCategory').value;
             const q = (document.getElementById('histSearch').value||'').toLowerCase();
 
+            const splitKeys = new Set(expenses.filter(e => !isSelf(e)).map(e => e.desc+'|'+e.payer+'|'+(e.ts||e.date)));
             let items = expenses.filter(e => {
-                if (isSelf(e) && expType(e)==='expense') return false;        // hide payer self-share rows
+                if (isSelf(e) && expType(e)==='expense' && splitKeys.has(e.desc+'|'+e.payer+'|'+(e.ts||e.date))) return false; // hide self-share only within a split; personal payments stay visible
                 if (!inGroup(e,g)) return false;
                 if (!(e.payer === me || e.beneficiary === me)) return false;
                 if (range !== 'all' && !inPeriod(e, range, new Date())) return false;
@@ -1395,6 +1396,7 @@
                 let actionText, amt = e.amount;
                 if (settlement) actionText = `${esc(e.payer)} paid ${esc(e.beneficiary)}`;
                 else if (e.amount < 0) { actionText = `${esc(e.payer)} credited / refunded ${esc(e.beneficiary)}`; amt = Math.abs(e.amount); }
+                else if (isSelf(e)) actionText = `${esc(e.payer)} paid (personal)`;
                 else actionText = `${esc(e.payer)} paid for ${esc(e.beneficiary)}`;
                 const t = expTs(e); const dateStr = t ? t.toLocaleDateString('en-IN',{day:'numeric',month:'short'}) : (e.date||'');
                 const catPill = settlement ? '<span class="pill">settlement</span>' : `<span class="pill" style="background:${CAT_COLORS[expCat(e)]}22;color:${CAT_COLORS[expCat(e)]}">${esc(expCat(e))}</span>`;
