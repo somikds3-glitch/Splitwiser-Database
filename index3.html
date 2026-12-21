@@ -135,7 +135,7 @@
             <label class="field">Category</label>
             <select id="editCategory"></select>
             <div style="display:flex;gap:10px;">
-                <div style="flex:1"><label class="field">Paid by</label><select id="editPayer"></select></div>
+                <div style="flex:1"><label class="field">Paid by</label><select id="editPayer" disabled></select></div>
                 <div style="flex:1"><label class="field">For</label><select id="editBeneficiary"></select></div>
             </div>
             <button onclick="saveEdit()" class="btn btn-primary" style="margin-top:10px;">Save changes</button>
@@ -164,6 +164,26 @@
         </div>
     </div>
 
+    <!-- ===== Login overlay (PIN per person) ===== -->
+    <div id="loginOverlay" class="modal-overlay" style="display:flex;">
+        <div class="modal-box">
+            <div style="font-size:1.3rem;font-weight:800;margin-bottom:6px;">🔐 Splitwiser login</div>
+            <p class="muted-note" style="margin-bottom:14px;">You only ever see transactions involving you.</p>
+            <label class="field">Your name</label>
+            <select id="loginName" onchange="onLoginNameChange()"><option>Loading...</option></select>
+            <div id="loginPinWrap">
+                <label class="field" id="loginPinLabel">PIN</label>
+                <input type="password" id="loginPin" inputmode="numeric" autocomplete="current-password" placeholder="4-8 digit PIN" maxlength="8">
+            </div>
+            <div id="loginConfirmWrap" style="display:none;">
+                <label class="field">Confirm PIN</label>
+                <input type="password" id="loginPinConfirm" inputmode="numeric" autocomplete="new-password" placeholder="Repeat PIN" maxlength="8">
+            </div>
+            <div id="loginError" class="muted-note" style="display:none;color:var(--danger);font-weight:600;margin-bottom:10px;"></div>
+            <button onclick="submitLogin()" id="loginBtn" class="btn btn-primary">Log in</button>
+        </div>
+    </div>
+
     <div style="text-align: center; margin-bottom: 10px;">
         <span id="statusBadge" style="background:#e5e7eb; padding: 4px 12px; border-radius: 20px; font-size: 0.75rem; font-weight: 600; color: #555;">Connecting...</span>
     </div>
@@ -174,8 +194,8 @@
         <div class="card" style="background: #1f2937; color: white; padding: 15px;">
             <div style="display:flex; gap:10px;">
                 <div style="flex:1">
-                    <label class="field" style="color:#9ca3af;">Viewing as</label>
-                    <select id="currentUserSelect" onchange="onMeChange()" style="background: #374151; color: white; border:none; margin-bottom:0; margin-top:5px;">
+                    <label class="field" style="color:#9ca3af;">Logged in as</label>
+                    <select id="currentUserSelect" disabled style="background: #374151; color: white; border:none; margin-bottom:0; margin-top:5px;">
                         <option>Loading...</option>
                     </select>
                 </div>
@@ -186,6 +206,7 @@
                     </select>
                 </div>
             </div>
+            <button onclick="logout()" class="btn btn-sm" style="background:#374151;color:#fff;margin-top:10px;">Log out</button>
         </div>
 
         <!-- =========================================================== -->
@@ -194,9 +215,6 @@
         <div id="tab-add" class="tab-page active">
             <div class="card">
                 <div class="card-header">💸 New expense / credit</div>
-                <button type="button" onclick="startScan()" class="btn btn-sm" style="width:100%; background:#eef2ff; color:var(--primary-dark); margin-bottom:12px;">📷 Scan a receipt to auto-fill</button>
-                <input type="file" id="receiptInput" accept="image/*" style="display:none" onchange="onReceiptPicked(event)">
-                <div id="scanStatus" class="muted-note" style="display:none; margin-bottom:10px; padding:10px; background:#f8fafc; border:1px solid var(--border); border-radius:10px;"></div>
                 <input type="text" id="desc" placeholder="Description (e.g. Group Dinner or Refund)">
                 <div style="display: flex; gap: 10px;">
                     <div style="flex:1">
@@ -205,7 +223,7 @@
                     </div>
                     <div style="flex:1">
                         <label class="field">Who paid?</label>
-                        <select id="payerSelect"><option>Loading...</option></select>
+                        <select id="payerSelect" disabled><option>Loading...</option></select>
                     </div>
                 </div>
 
@@ -267,7 +285,7 @@
                     <div style="flex:1"><label class="field">Day of month</label><input type="number" id="recDay" value="1" min="1" max="28"></div>
                 </div>
                 <div style="display:flex; gap:10px;">
-                    <div style="flex:1"><label class="field">Paid by</label><select id="recPayer"></select></div>
+                    <div style="flex:1"><label class="field">Paid by</label><select id="recPayer" disabled></select></div>
                     <div style="flex:1"><label class="field">Category</label><select id="recCategory"></select></div>
                 </div>
                 <label class="field">Split equally between (comma-separated names, blank = everyone)</label>
@@ -376,7 +394,6 @@
         // CONFIG — identical to the original index.html
         const API_URL = "https://script.google.com/macros/s/AKfycbwwmx1R1JOmg5Xgd70DqZjagaBV7xmJNFHbbsd11yQq7MI7yNMWlb5wCPlu0SHTL2a5/exec";
         const APP_LINK = "https://somikds3-glitch.github.io/Splitwiser-Database/index3.html";
-        const DELETE_PASSCODE = "EMP49₹";
         // ***************************************************************
 
         const CATEGORIES = ["Food & Dining","Groceries","Rent","Utilities","Travel","Furniture","Shopping","Entertainment","Health","Other"];
@@ -395,33 +412,125 @@
         let lastDeleted = null;     // for undo
         let snackTimer = null;
         let activeTab = 'add';
+        let authToken = localStorage.getItem('sw_token') || '';
+        let authName = localStorage.getItem('sw_name') || '';
+        let loginUsers = [];
+        let recurringProcessing = false;
 
         // =====================================================================
-        // CLOUD SYNC (same {users, expenses} contract as original)
+        // API (PIN auth; server only sends transactions involving me)
         // =====================================================================
-        async function loadFromCloud() {
-            setStatus("Syncing...");
-            try {
-                const res = await fetch(API_URL);
-                const data = await res.json();
-                users = data.users || [];
-                expenses = data.expenses || [];
-                processRecurring();        // auto-post due recurring (device-local)
-                renderAll();
-                setStatus("Connected");
-            } catch (e) { console.error(e); setStatus("Offline"); }
+        async function api(action, payload) {
+            const res = await fetch(API_URL, {
+                method: 'POST',
+                headers: { 'Content-Type': 'text/plain' },
+                body: JSON.stringify(Object.assign({ action, token: authToken }, payload || {}))
+            });
+            let out = null;
+            try { out = await res.json(); } catch (e) { out = null; }
+            if (!out) throw new Error('bad_response');
+            if (out.error === 'unauthorized') {
+                clearSession();
+                showLogin('Your session expired. Please log in again.');
+                throw new Error('unauthorized');
+            }
+            if (out.error) { const err = new Error(out.error); err.data = out; throw err; }
+            return out;
         }
+        function clearSession() {
+            authToken = ''; authName = '';
+            localStorage.removeItem('sw_token'); localStorage.removeItem('sw_name');
+        }
+        async function refreshData(processRec) {
+            setStatus("Syncing...");
+            const data = await api('data');
+            authName = data.me;
+            users = data.users || [];
+            expenses = data.expenses || [];
+            renderAll();
+            setStatus("Connected");
+            if (processRec !== false) processRecurring();
+        }
+        async function loadFromCloud() { return refreshData(true); }
 
-        async function saveToCloud() {
-            if (isSaving) return;
-            isSaving = true;
-            setStatus("Saving...");
-            const btn = document.getElementById('saveBtn');
-            if (btn) { btn.innerText = "Saving..."; btn.disabled = true; }
+        // ---- Login UI ----
+        async function initAuth() {
+            if (authToken) {
+                try {
+                    await refreshData(true);
+                    document.getElementById('loginOverlay').style.display = 'none';
+                    return;
+                } catch (e) { /* fall through to login */ }
+            }
+            showLogin('');
+        }
+        async function showLogin(msg) {
+            const ov = document.getElementById('loginOverlay');
+            ov.style.display = 'flex';
+            const err = document.getElementById('loginError');
+            if (msg) { err.textContent = msg; err.style.display = 'block'; }
+            else err.style.display = 'none';
             try {
-                await fetch(API_URL, { method: "POST", mode: "no-cors", headers: { "Content-Type": "text/plain" }, body: JSON.stringify({ users, expenses }) });
-                setTimeout(() => { loadFromCloud(); isSaving = false; if (btn){ btn.innerText = "Add expense"; btn.disabled = false; } }, 1500);
-            } catch (e) { isSaving = false; if (btn){ btn.innerText = "Add expense"; btn.disabled = false; } setStatus("Save failed"); }
+                const out = await api('list_users');
+                loginUsers = out.users || [];
+                const sel = document.getElementById('loginName');
+                sel.innerHTML = loginUsers.map(u => `<option value="${esc(u.name)}">${esc(u.name)}</option>`).join('');
+                if (authName && loginUsers.some(u => u.name === authName)) sel.value = authName;
+                onLoginNameChange();
+            } catch (e) {
+                err.textContent = 'Could not load the user list. Check your connection and reload.';
+                err.style.display = 'block';
+            }
+        }
+        function onLoginNameChange() {
+            const name = document.getElementById('loginName').value;
+            const u = loginUsers.find(x => x.name === name);
+            const isNew = u && !u.hasPin;
+            document.getElementById('loginPinLabel').textContent = isNew ? 'Set your PIN (first login)' : 'PIN';
+            document.getElementById('loginConfirmWrap').style.display = isNew ? 'block' : 'none';
+            document.getElementById('loginBtn').textContent = isNew ? 'Set PIN & log in' : 'Log in';
+        }
+        async function submitLogin() {
+            const name = document.getElementById('loginName').value;
+            const pin = document.getElementById('loginPin').value.trim();
+            const err = document.getElementById('loginError');
+            const showErr = (m) => { err.textContent = m; err.style.display = 'block'; };
+            if (!/^[0-9]{4,8}$/.test(pin)) { showErr('PIN must be 4-8 digits.'); return; }
+            const u = loginUsers.find(x => x.name === name);
+            const isNew = u && !u.hasPin;
+            if (isNew && pin !== document.getElementById('loginPinConfirm').value.trim()) {
+                showErr('PINs do not match.'); return;
+            }
+            const btn = document.getElementById('loginBtn');
+            btn.disabled = true; btn.textContent = 'Please wait...';
+            try {
+                const out = await api(isNew ? 'set_pin' : 'login', { name, pin });
+                authToken = out.token; authName = out.name;
+                localStorage.setItem('sw_token', authToken);
+                localStorage.setItem('sw_name', authName);
+                document.getElementById('loginPin').value = '';
+                document.getElementById('loginPinConfirm').value = '';
+                document.getElementById('loginOverlay').style.display = 'none';
+                await refreshData(true);
+            } catch (e) {
+                if (e.message === 'wrong_pin') showErr('Wrong PIN. Try again.');
+                else if (e.message === 'locked') showErr(`Too many wrong attempts. Try again in ${(e.data && e.data.retryAfterMinutes) || 15} minutes.`);
+                else if (e.message === 'pin_already_set') { showErr('A PIN is already set for this name. Log in with it.'); showLogin('A PIN is already set for this name. Log in with it.'); }
+                else if (e.message === 'no_pin_set') showErr('No PIN set yet for this name.');
+                else if (e.message === 'invalid_pin') showErr('PIN must be 4-8 digits.');
+                else showErr('Login failed. Check your connection and try again.');
+            } finally {
+                btn.disabled = false;
+                onLoginNameChange();
+            }
+        }
+        async function logout() {
+            try { await api('logout'); } catch (e) {}
+            clearSession();
+            users = []; expenses = [];
+            renderAll();
+            setStatus("Logged out");
+            showLogin('');
         }
 
         function setStatus(msg) { const b=document.getElementById('statusBadge'); if(b) b.innerText = msg; }
@@ -684,10 +793,10 @@
             window.scrollTo(0,0);
         }
 
-        function onMeChange() { refreshGroupSelect(); syncFormGroup(true); renderDashboard(); renderSnapshot(); renderInsights(); renderHistory(); }
+        function onMeChange() { /* identity is locked to the logged-in user */ }
         function onGroupChange() { syncFormGroup(true); if (activeTab==='dash'){renderDashboard();renderSnapshot();} if(activeTab==='insights') renderInsights(); if(activeTab==='history') renderHistory(); }
         function currentGroup() { const g=document.getElementById('groupSelect'); return g ? g.value : 'All'; }
-        function currentMe() { const m=document.getElementById('currentUserSelect'); return m ? m.value : ''; }
+        function currentMe() { return authName || ''; }
 
         function toggleDropdown() { document.getElementById('dropdownContent').classList.toggle('open'); }
 
@@ -771,10 +880,10 @@
             }
         }
 
-        function addExpense() {
+        async function addExpense() {
             const desc = document.getElementById('desc').value.trim();
             const total = parseFloat(document.getElementById('totalAmount').value);
-            const payer = document.getElementById('payerSelect').value;
+            const payer = authName;
             const category = document.getElementById('categorySelect').value;
             const group = (document.getElementById('groupInput').value || 'General').trim() || 'General';
             const dateVal = document.getElementById('expenseDate').value;
@@ -789,7 +898,12 @@
                 beneficiaries: Array.from(selectedUsers),
                 mode: splitMode, custom: readCustom(), installments
             });
-            records.forEach(r => expenses.push(r));
+            try {
+                await api('add_expense', { records });
+            } catch (e) {
+                if (e.message !== 'unauthorized') alert('Could not save expense: ' + e.message);
+                return;
+            }
 
             // Receipt
             const displayTotal = Math.abs(total);
@@ -820,42 +934,32 @@
             document.getElementById('dropdownLabel').innerHTML = `Select people... <span>▼</span>`;
             document.getElementById('mathBar').style.display = 'none';
 
-            renderAll();
-            saveToCloud();
+            await refreshData(false);
         }
 
         // =====================================================================
         // USERS
         // =====================================================================
-        function addOrUpgradeUser() {
+        async function addOrUpgradeUser() {
             const name = document.getElementById('newUserName').value.trim();
             const email = document.getElementById('newUserEmail').value.trim().toLowerCase();
             const upi = document.getElementById('newUserUpi').value.trim();
             if (!name || !email) { alert("⚠️ Please enter both name and email ID."); return; }
-
-            const existingEmail = users.find(u => getUserEmail(u) === email);
-            if (existingEmail && getUserName(existingEmail).toLowerCase() !== name.toLowerCase()) {
-                alert(`⛔ The email '${email}' is already used by ${getUserName(existingEmail)}.`); return;
-            }
-
-            const legacyIndex = users.findIndex(u => typeof u === 'string' && u.toLowerCase() === name.toLowerCase());
-            if (legacyIndex !== -1) {
-                if (confirm(`'${name}' exists without an email. Update them with ${email}?`)) {
-                    users[legacyIndex] = { name, email, upi: upi || null };
-                    clearUserInputs(); saveToCloud(); alert("✅ User upgraded.");
-                }
+            const existing = users.find(u => getUserName(u).toLowerCase() === name.toLowerCase());
+            if (existing && getUserName(existing) !== authName) {
+                alert("Only " + getUserName(existing) + " can update their own email/UPI after logging in.");
                 return;
             }
-            const existingObj = users.find(u => typeof u === 'object' && u.name.toLowerCase() === name.toLowerCase());
-            if (existingObj) {
-                if (confirm(`'${name}' already exists. Update their email/UPI?`)) {
-                    existingObj.email = email; existingObj.upi = upi || existingObj.upi || null;
-                    clearUserInputs(); saveToCloud(); alert("✅ User updated.");
-                }
-                return;
+            if (existing && !confirm(`'${name}' already exists. Update their email/UPI?`)) return;
+            try {
+                const out = await api('add_user', { name, email, upi });
+                clearUserInputs();
+                await refreshData(false);
+                alert(out.created ? "✅ New user added. They set their own PIN on first login." : "✅ User updated.");
+            } catch (e) {
+                if (e.message === 'email_in_use') alert("⛔ That email is already used by someone else.");
+                else if (e.message !== 'unauthorized') alert("Could not save user: " + e.message);
             }
-            users.push({ name, email, upi: upi || null });
-            clearUserInputs(); saveToCloud(); alert("✅ New user added.");
         }
         function clearUserInputs() {
             document.getElementById('newUserName').value = '';
@@ -866,25 +970,34 @@
         // =====================================================================
         // DELETE / UNDO / EDIT  (operates on an expense "event": same stamp group)
         // =====================================================================
-        function deleteExpense(id) {
-            const passcode = prompt("🔐 Security check\nEnter passcode to delete:");
-            if (passcode !== DELETE_PASSCODE) { alert("⛔ Access denied"); return; }
-            // find the clicked record, then remove all records sharing its event stamp (floor of id)
+        async function deleteExpense(id) {
             const rec = expenses.find(e => e.id === id);
             if (!rec) return;
+            if (rec.payer !== authName) { alert("Only the person who paid can delete this."); return; }
             const stamp = Math.floor(rec.id);
             const removed = expenses.filter(e => Math.floor(e.id) === stamp);
             if (!confirm(`Delete "${rec.desc}" (${removed.length} line${removed.length>1?'s':''})?`)) return;
+            try {
+                await api('delete_expense', { stamp });
+            } catch (e) {
+                if (e.message !== 'unauthorized') alert("Could not delete: " + e.message);
+                return;
+            }
             lastDeleted = removed;
-            expenses = expenses.filter(e => Math.floor(e.id) !== stamp);
-            renderAll(); saveToCloud();
+            await refreshData(false);
             showSnack(`Deleted "${rec.desc}"`);
         }
-        function undoDelete() {
+        async function undoDelete() {
             if (!lastDeleted) return;
-            lastDeleted.forEach(r => expenses.push(r));
+            const records = lastDeleted;
             lastDeleted = null;
-            hideSnack(); renderAll(); saveToCloud();
+            hideSnack();
+            try {
+                await api('add_expense', { records });
+                await refreshData(false);
+            } catch (e) {
+                if (e.message !== 'unauthorized') alert("Could not undo: " + e.message);
+            }
         }
         function showSnack(text) {
             document.getElementById('snackText').innerText = text;
@@ -894,27 +1007,32 @@
         function hideSnack() { document.getElementById('snackbar').style.display='none'; lastDeleted=null; }
 
         function openEdit(id) {
-            const passcode = prompt("🔐 Security check\nEnter passcode to edit:");
-            if (passcode !== DELETE_PASSCODE) { alert("⛔ Access denied"); return; }
             const rec = expenses.find(e => e.id === id); if (!rec) return;
+            if (rec.payer !== authName) { alert("Only the person who paid can edit this."); return; }
             document.getElementById('editId').value = id;
             document.getElementById('editDesc').value = rec.desc;
             document.getElementById('editAmount').value = rec.amount;
             fillSelect('editCategory', CATEGORIES, expCat(rec));
-            fillSelect('editPayer', userNames(), rec.payer);
+            fillSelect('editPayer', [authName], authName);
             fillSelect('editBeneficiary', userNames(), rec.beneficiary);
             openModal('editModal');
         }
-        function saveEdit() {
+        async function saveEdit() {
             const id = parseFloat(document.getElementById('editId').value);
-            const rec = expenses.find(e => e.id === id); if (!rec) return;
-            rec.desc = document.getElementById('editDesc').value.trim() || rec.desc;
-            const amt = parseFloat(document.getElementById('editAmount').value);
-            if (!isNaN(amt)) rec.amount = amt;
-            rec.category = document.getElementById('editCategory').value;
-            rec.payer = document.getElementById('editPayer').value;
-            rec.beneficiary = document.getElementById('editBeneficiary').value;
-            closeModal('editModal'); renderAll(); saveToCloud();
+            try {
+                await api('edit_expense', {
+                    id,
+                    desc: document.getElementById('editDesc').value.trim(),
+                    amount: parseFloat(document.getElementById('editAmount').value),
+                    category: document.getElementById('editCategory').value,
+                    beneficiary: document.getElementById('editBeneficiary').value
+                });
+            } catch (e) {
+                if (e.message !== 'unauthorized') alert("Could not save edit: " + e.message);
+                return;
+            }
+            closeModal('editModal');
+            await refreshData(false);
         }
 
         // =====================================================================
@@ -927,7 +1045,7 @@
             const desc = document.getElementById('recDesc').value.trim();
             const amount = parseFloat(document.getElementById('recAmount').value);
             const day = Math.min(28, Math.max(1, parseInt(document.getElementById('recDay').value||'1',10)));
-            const payer = document.getElementById('recPayer').value;
+            const payer = authName;
             const category = document.getElementById('recCategory').value;
             const peopleRaw = document.getElementById('recPeople').value.trim();
             if (!desc || !amount || !payer) { alert("Please fill description, amount and payer."); return; }
@@ -944,25 +1062,33 @@
             setRecurring(getRecurring().filter(r => r.id !== id));
             renderRecurring();
         }
-        function processRecurring() {
+        async function processRecurring() {
+            if (recurringProcessing || !authToken) return;
             const list = getRecurring(); if (!list.length) return;
-            const now = new Date(); const mk = monthKey(now);
-            let changed = false, posted = false;
-            list.forEach(r => {
-                if (r.lastPosted === mk) return;
-                if (now.getDate() < r.day) return;         // not due yet this month
-                const valid = r.people.filter(p => userNames().includes(p));
-                if (!valid.length) { return; }
-                const ts = new Date(now.getFullYear(), now.getMonth(), r.day, 12).toISOString();
-                buildExpenseRecords({
-                    desc: r.desc + ' (auto)', total: r.amount, payer: r.payer,
-                    category: r.category || 'Other', group: 'General', ts,
-                    beneficiaries: valid, mode: 'equal', custom: {}, installments: 1
-                }).forEach(rec => expenses.push(rec));
-                r.lastPosted = mk; changed = true; posted = true;
-            });
-            if (changed) setRecurring(list);
-            if (posted) { renderAll(); saveToCloud(); }
+            recurringProcessing = true;
+            try {
+                const now = new Date(); const mk = monthKey(now);
+                let changed = false, posted = false;
+                for (const r of list) {
+                    if (r.payer !== authName) continue;   // only auto-post my own
+                    if (r.lastPosted === mk) continue;
+                    if (now.getDate() < r.day) continue;
+                    const valid = r.people.filter(p => userNames().includes(p));
+                    if (!valid.length) continue;
+                    const ts = new Date(now.getFullYear(), now.getMonth(), r.day, 12).toISOString();
+                    const records = buildExpenseRecords({
+                        desc: r.desc + ' (auto)', total: r.amount, payer: authName,
+                        category: r.category || 'Other', group: 'General', ts,
+                        beneficiaries: valid, mode: 'equal', custom: {}, installments: 1
+                    });
+                    try {
+                        await api('add_expense', { records });
+                        r.lastPosted = mk; changed = true; posted = true;
+                    } catch (e) { /* retry next open */ }
+                }
+                if (changed) setRecurring(list);
+                if (posted) await refreshData(false);
+            } finally { recurringProcessing = false; }
         }
         function renderRecurring() {
             const box = document.getElementById('recList'); if (!box) return;
@@ -983,7 +1109,7 @@
             const g = currentGroup();
             document.getElementById('settleScope').textContent = g === 'All' ? (currentMe() ? `all of ${currentMe()}'s groups` : 'all groups') : g;
             const bal = computeBalances(expenses, g);
-            const plan = simplifyDebts(bal);
+            const plan = simplifyDebts(bal).filter(p => p.from === authName || p.to === authName);
             const box = document.getElementById('settleList');
             if (!plan.length) { box.innerHTML = '<div class="muted-note" style="text-align:center;padding:10px;">🎉 Everyone is settled up.</div>'; openModal('settleModal'); return; }
             box.innerHTML = plan.map((p, idx) => {
@@ -994,23 +1120,32 @@
                     <div class="muted-note">${fmt(p.amount)}</div></div>
                     <div style="display:flex;gap:6px;align-items:center;">
                         ${payLink}
-                        <button class="btn-edit" onclick="recordSettlement('${encJs(p.from)}','${encJs(p.to)}',${p.amount},${idx})">Record paid</button>
+                        ${p.from === authName
+                            ? `<button class="btn-edit" onclick="recordSettlement('${encJs(p.from)}','${encJs(p.to)}',${p.amount},${idx})">Record paid</button>`
+                            : `<span class="muted-note">${esc(p.from)} records it when they pay</span>`}
                     </div></div>`;
             }).join('');
             openModal('settleModal');
         }
-        function recordSettlement(from, to, amount, idx) {
+        async function recordSettlement(from, to, amount, idx) {
+            if (from !== authName) { alert("Only " + from + " can record this payment."); return; }
             if (!confirm(`Record that ${from} paid ${to} ${fmt(amount)}?`)) return;
             const stamp = Date.now();
-            expenses.push({
+            const record = {
                 id: stamp + Math.random(),
                 desc: 'Settlement', amount: Math.round(amount*100)/100,
                 payer: from, beneficiary: to,
                 category: 'Other', group: (currentGroup()==='All'?'General':currentGroup()),
                 type: 'settlement',
                 ts: new Date(stamp).toISOString(), date: new Date(stamp).toLocaleDateString()
-            });
-            renderAll(); saveToCloud();
+            };
+            try {
+                await api('add_expense', { records: [record] });
+            } catch (e) {
+                if (e.message !== 'unauthorized') alert("Could not record settlement: " + e.message);
+                return;
+            }
+            await refreshData(false);
             openSettle(); // refresh the plan
         }
 
@@ -1023,13 +1158,11 @@
             const names = userNames();
             const ops = names.map(n => `<option value="${esc(n)}">${esc(n)}</option>`).join('');
 
-            document.getElementById('currentUserSelect').innerHTML = `<option value="">-- Select me --</option>` + ops;
-            document.getElementById('payerSelect').innerHTML = `<option value="">Select payer</option>` + ops;
-            if (me) document.getElementById('currentUserSelect').value = me;
-            if (payer) document.getElementById('payerSelect').value = payer;
+            document.getElementById('currentUserSelect').innerHTML = authName ? `<option value="${esc(authName)}">${esc(authName)}</option>` : `<option value="">Not logged in</option>`;
+            document.getElementById('payerSelect').innerHTML = authName ? `<option value="${esc(authName)}">${esc(authName)}</option>` : `<option value="">Log in first</option>`;
 
             fillSelect('categorySelect', CATEGORIES, (document.getElementById('categorySelect')||{}).value || 'Food & Dining');
-            fillSelect('recPayer', names, (document.getElementById('recPayer')||{}).value);
+            fillSelect('recPayer', authName ? [authName] : [], authName);
             fillSelect('recCategory', CATEGORIES, (document.getElementById('recCategory')||{}).value || 'Rent');
 
             // group selector + datalist
@@ -1269,7 +1402,7 @@
                     <div style="min-width:0;"><div style="font-weight:600;color:#1f2937;display:flex;gap:6px;align-items:center;flex-wrap:wrap;">${esc(e.desc)} ${catPill}</div>
                     <div class="muted-note">${actionText} • ${dateStr}</div></div>
                     <div style="text-align:right;white-space:nowrap;"><div style="font-weight:700;">${fmt(amt)}</div>
-                    <div style="margin-top:6px;">${settlement?'':`<button class="btn-edit" onclick="openEdit(${e.id})">Edit</button>`}<button class="btn-delete" onclick="deleteExpense(${e.id})">Delete</button></div></div>
+                    <div style="margin-top:6px;">${e.payer===authName ? `${settlement?'':`<button class="btn-edit" onclick="openEdit(${e.id})">Edit</button>`}<button class="btn-delete" onclick="deleteExpense(${e.id})">Delete</button>` : ''}</div></div>
                 </div>`;
             }).join('');
         }
@@ -1321,91 +1454,6 @@
         }
 
         // =====================================================================
-        // RECEIPT SCANNING (via your Apps Script proxy; the AI key lives there,
-        // never in this public file and never on the user's device)
-        // =====================================================================
-        function startScan(){
-            document.getElementById('receiptInput').click();
-        }
-        function setScanStatus(msg, busy){
-            const el = document.getElementById('scanStatus'); if (!el) return;
-            if (!msg) { el.style.display='none'; el.textContent=''; return; }
-            el.style.display='block';
-            el.innerHTML = (busy ? '⏳ ' : '') + esc(msg);
-        }
-        function fileToBase64(file){
-            return new Promise((resolve,reject)=>{
-                const r = new FileReader();
-                r.onload = () => { const s = String(r.result); const i = s.indexOf(','); resolve(i>=0 ? s.slice(i+1) : s); };
-                r.onerror = () => reject(new Error('read failed'));
-                r.readAsDataURL(file);
-            });
-        }
-        // Pure & defensive: normalise whatever the proxy returns into clean fields. Unit-tested.
-        function normalizeScan(obj){
-            obj = obj || {};
-            const desc = String(obj.description||'').trim();
-            let total = obj.total;
-            if (typeof total === 'string') total = parseFloat(total.replace(/[^0-9.\-]/g,''));
-            if (total === undefined || total === null || isNaN(total)) total = 0;
-            total = Math.round(Math.abs(total)*100)/100;
-            let date = String(obj.date||'').trim();
-            if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) date = '';
-            let category = 'Other';
-            const raw = String(obj.category||'').trim().toLowerCase();
-            const hit = CATEGORIES.find(c => c.toLowerCase() === raw);
-            if (hit) category = hit;
-            return { description: desc, total, date, category };
-        }
-        function applyExtraction(res){
-            if (res.description) document.getElementById('desc').value = res.description;
-            if (res.total) document.getElementById('totalAmount').value = res.total;
-            if (res.date) document.getElementById('expenseDate').value = res.date;
-            if (res.category) fillSelect('categorySelect', CATEGORIES, res.category);
-            validateMath();
-        }
-        async function onReceiptPicked(ev){
-            const file = ev.target.files && ev.target.files[0];
-            ev.target.value = '';                               // allow re-picking the same file
-            if (!file) return;
-            if (!/^image\//.test(file.type||'')) { setScanStatus('Please choose an image file.', false); return; }
-            setScanStatus('Reading your receipt…', true);
-            try {
-                const b64 = await fileToBase64(file);
-                // Content-Type text/plain keeps this a "simple" request (no CORS preflight),
-                // so we can read the proxy's JSON reply. action:'scan' is handled first by the
-                // script and never reaches the save path.
-                const res = await fetch(API_URL, {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'text/plain' },
-                    body: JSON.stringify({ action: 'scan', mime: file.type, image: b64 })
-                });
-                let out = null;
-                try { out = await res.json(); } catch(e){ out = null; }
-                if (!out || out.error) {
-                    if (out && out.error === 'no_key')
-                        setScanStatus('Receipt scanning isn’t switched on yet. (Set-up pending.)', false);
-                    else if (out && /^ai_/.test(out.error))
-                        setScanStatus('The scanner had trouble reading this one. Please fill the fields manually.', false);
-                    else
-                        setScanStatus('Could not read that receipt. Please fill the fields manually.', false);
-                    return;
-                }
-                const extracted = normalizeScan(out);
-                applyExtraction(extracted);
-                const bits = [];
-                if (extracted.description) bits.push('name');
-                if (extracted.total) bits.push('amount');
-                if (extracted.date) bits.push('date');
-                if (extracted.category) bits.push('category');
-                setScanStatus('✓ Read '+(bits.length?bits.join(', '):'the receipt')+'. Check the fields below, then tap Add.', false);
-            } catch(e){
-                console.error(e);
-                setScanStatus('Could not read that receipt. Please fill the fields manually.', false);
-            }
-        }
-
-        // =====================================================================
         // SMALL HELPERS
         // =====================================================================
         function fillSelect(id, values, selected, labelFn) {
@@ -1430,7 +1478,7 @@
             syncFormGroup
         };
 
-        loadFromCloud();
+        initAuth();
     </script>
 </body>
 </html>
