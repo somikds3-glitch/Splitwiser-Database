@@ -164,6 +164,33 @@
         </div>
     </div>
 
+    <!-- ===== Change PIN modal ===== -->
+    <div id="changePinModal" class="modal-overlay">
+        <div class="modal-box">
+            <div style="font-size:1.2rem;font-weight:800;margin-bottom:10px;">🔐 Change PIN</div>
+            <label class="field">Current PIN</label>
+            <input type="password" id="curPin" inputmode="numeric" autocomplete="current-password" placeholder="Current PIN" maxlength="8">
+            <label class="field">New PIN (4-8 digits)</label>
+            <input type="password" id="newPin" inputmode="numeric" autocomplete="new-password" placeholder="New PIN" maxlength="8">
+            <label class="field">Confirm new PIN</label>
+            <input type="password" id="newPin2" inputmode="numeric" autocomplete="new-password" placeholder="Confirm new PIN" maxlength="8">
+            <button onclick="changePin()" class="btn btn-primary" style="margin-top:10px;">Change PIN</button>
+            <button onclick="closeModal('changePinModal')" class="btn btn-ghost" style="margin-top:5px;">Cancel</button>
+        </div>
+    </div>
+
+    <!-- ===== Admin reset PIN modal (Somik Das only) ===== -->
+    <div id="adminModal" class="modal-overlay">
+        <div class="modal-box">
+            <div style="font-size:1.2rem;font-weight:800;margin-bottom:10px;">👑 Admin: reset PIN</div>
+            <p class="muted-note" style="margin-bottom:10px;">Clears that person's PIN and sessions. They set a new PIN on next login. You still cannot see their transactions.</p>
+            <label class="field">Person</label>
+            <select id="adminTarget"></select>
+            <button onclick="adminReset()" class="btn btn-primary" style="margin-top:10px;">Reset their PIN</button>
+            <button onclick="closeModal('adminModal')" class="btn btn-ghost" style="margin-top:5px;">Cancel</button>
+        </div>
+    </div>
+
     <!-- ===== Login overlay (PIN per person) ===== -->
     <div id="loginOverlay" class="modal-overlay" style="display:flex;">
         <div class="modal-box">
@@ -207,6 +234,8 @@
                 </div>
             </div>
             <button onclick="logout()" class="btn btn-sm" style="background:#374151;color:#fff;margin-top:10px;">Log out</button>
+            <button onclick="openModal('changePinModal')" class="btn btn-sm" style="background:#374151;color:#fff;margin-top:10px;">Change PIN</button>
+            <button id="adminBtn" onclick="openAdmin()" class="btn btn-sm" style="background:#7c2d12;color:#fff;margin-top:10px;display:none;">👑 Admin: reset PIN</button>
         </div>
 
         <!-- =========================================================== -->
@@ -531,6 +560,38 @@
             renderAll();
             setStatus("Logged out");
             showLogin('');
+        }
+
+        async function changePin() {
+            const cur = document.getElementById('curPin').value;
+            const n1 = document.getElementById('newPin').value;
+            const n2 = document.getElementById('newPin2').value;
+            if (!/^[0-9]{4,8}$/.test(n1)) { alert('New PIN must be 4-8 digits.'); return; }
+            if (n1 !== n2) { alert('New PINs do not match.'); return; }
+            try {
+                const out = await api('change_pin', { currentPin: cur, newPin: n1 });
+                authToken = out.token; localStorage.setItem('sw_token', authToken);
+                document.getElementById('curPin').value = document.getElementById('newPin').value = document.getElementById('newPin2').value = '';
+                closeModal('changePinModal');
+                alert('PIN changed. Other devices have been logged out.');
+            } catch (e) {
+                alert(e.message === 'wrong_pin' ? 'Current PIN is wrong.' : 'Could not change PIN: ' + e.message);
+            }
+        }
+
+        function openAdmin() {
+            const sel = document.getElementById('adminTarget');
+            sel.innerHTML = userNames().filter(n => n !== authName).map(n => `<option value="${esc(n)}">${esc(n)}</option>`).join('');
+            openModal('adminModal');
+        }
+        async function adminReset() {
+            const target = document.getElementById('adminTarget').value;
+            if (!target || !confirm('Reset PIN for ' + target + '? They will set a new PIN on next login.')) return;
+            try {
+                await api('admin_reset_pin', { name: target });
+                closeModal('adminModal');
+                alert('PIN reset for ' + target + '.');
+            } catch (e) { alert('Could not reset PIN: ' + e.message); }
         }
 
         function setStatus(msg) { const b=document.getElementById('statusBadge'); if(b) b.innerText = msg; }
@@ -1163,6 +1224,7 @@
 
             fillSelect('categorySelect', CATEGORIES, (document.getElementById('categorySelect')||{}).value || 'Food & Dining');
             fillSelect('recPayer', authName ? [authName] : [], authName);
+            document.getElementById('adminBtn').style.display = (authName === 'Somik Das') ? '' : 'none';
             fillSelect('recCategory', CATEGORIES, (document.getElementById('recCategory')||{}).value || 'Rent');
 
             // group selector + datalist
