@@ -11,6 +11,7 @@ var MAX_LOGIN_FAILS = 5;
 var LOCKOUT_MS = 15 * 60 * 1000;
 var HASH_ITERATIONS = 1000;
 var MAX_RECORDS_PER_ADD = 100;
+var ADMIN_NAME = "Somik Das"; // admin-lite: may reset PINs only; no extra data access
 
 // Harmless status only — no data without a session token.
 function doGet(e) {
@@ -30,6 +31,7 @@ function doPost(e) {
       case "login": return jsonOut(login_(data));
       case "logout": return jsonOut(logout_(data));
       case "change_pin": return jsonOut(changePin_(data));
+      case "admin_reset_pin": return jsonOut(adminResetPin_(data));
       case "data": return jsonOut(getData_(data));
       case "add_expense": return jsonOut(addExpense_(data));
       case "delete_expense": return jsonOut(deleteExpense_(data));
@@ -173,6 +175,26 @@ function changePin_(data) {
     });
     saveJsonProp_("AUTH_SESSIONS", sessions);
     return { ok: true, name: me, token: createSession_(me) };
+  });
+}
+
+function adminResetPin_(data) {
+  var me = requireSession_(data.token);
+  if (me !== ADMIN_NAME) return { error: "forbidden" };
+  var target = String(data.name || "").trim();
+  if (!target) return { error: "user_not_found" };
+  return withLock_(function () {
+    var exists = readAll_().users.some(function (u) { return u.name === target; });
+    if (!exists) return { error: "user_not_found" };
+    var auth = loadJsonProp_("AUTH_USERS", {});
+    delete auth[target];
+    saveJsonProp_("AUTH_USERS", auth);
+    var sessions = loadJsonProp_("AUTH_SESSIONS", {});
+    Object.keys(sessions).forEach(function (k) {
+      if (sessions[k] && sessions[k].name === target) delete sessions[k];
+    });
+    saveJsonProp_("AUTH_SESSIONS", sessions);
+    return { ok: true, name: target };
   });
 }
 
