@@ -207,7 +207,18 @@
                 <input type="password" id="loginPinConfirm" inputmode="numeric" autocomplete="new-password" placeholder="Repeat PIN" maxlength="8">
             </div>
             <div id="loginError" class="muted-note" style="display:none;color:var(--danger);font-weight:600;margin-bottom:10px;"></div>
-            <button onclick="submitLogin()" id="loginBtn" class="btn btn-primary">Log in</button>
+                        <button onclick="submitLogin()" id="loginBtn" class="btn btn-primary">Log in</button>
+            <button onclick="toggleJoin(true)" class="btn btn-ghost" style="margin-top:8px;">New here? Join Splitwiser</button>
+            <div id="joinWrap" style="display:none;margin-top:14px;border-top:1px solid #e5e7eb;padding-top:14px;">
+                <label class="field">Your full name</label><input id="joinName" placeholder="e.g. Priya Sharma">
+                <label class="field">Email</label><input id="joinEmail" type="email" placeholder="you@example.com">
+                <label class="field">UPI ID (optional)</label><input id="joinUpi" placeholder="name@upi">
+                <label class="field">Set your PIN</label><input type="password" id="joinPin" inputmode="numeric" placeholder="4-8 digit PIN" maxlength="8">
+                <label class="field">Confirm PIN</label><input type="password" id="joinPin2" inputmode="numeric" placeholder="Repeat PIN" maxlength="8">
+                <div id="joinError" class="muted-note" style="display:none;color:var(--danger);font-weight:600;margin-bottom:10px;"></div>
+                <button onclick="submitJoin()" id="joinBtn" class="btn btn-primary">Join &amp; log in</button>
+                <button onclick="toggleJoin(false)" class="btn btn-ghost" style="margin-top:8px;">Back to log in</button>
+            </div>
         </div>
     </div>
 
@@ -552,6 +563,33 @@
                 btn.disabled = false;
                 onLoginNameChange();
             }
+        }
+
+        function toggleJoin(show){document.getElementById('joinWrap').style.display=show?'block':'none';}
+        async function submitJoin(){
+            const name=document.getElementById('joinName').value.trim();
+            const email=document.getElementById('joinEmail').value.trim();
+            const upi=document.getElementById('joinUpi').value.trim();
+            const pin=document.getElementById('joinPin').value.trim();
+            const err=document.getElementById('joinError');
+            const showErr=m=>{err.textContent=m;err.style.display='block';};
+            if(!name) return showErr('Enter your name.');
+            if(!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) return showErr('Enter a valid email.');
+            if(!/^[0-9]{4,8}$/.test(pin)) return showErr('PIN must be 4-8 digits.');
+            if(pin!==document.getElementById('joinPin2').value.trim()) return showErr('PINs do not match.');
+            const btn=document.getElementById('joinBtn'); btn.disabled=true; btn.textContent='Joining...';
+            try{
+                const out=await api('register',{name,email,upi,pin});
+                authToken=out.token; authName=out.name;
+                localStorage.setItem('sw_token',authToken); localStorage.setItem('sw_name',authName);
+                document.getElementById('loginOverlay').style.display='none';
+                await refreshData(true);
+            }catch(e){
+                if(e.message==='already_registered') showErr('That name or email is already registered. Log in instead.');
+                else if(e.message==='invalid_user') showErr('Check your name and email.');
+                else if(e.message==='invalid_pin') showErr('PIN must be 4-8 digits.');
+                else showErr('Could not join. Check your connection and try again.');
+            }finally{btn.disabled=false;btn.textContent='Join & log in';}
         }
         async function logout() {
             try { await api('logout'); } catch (e) {}
