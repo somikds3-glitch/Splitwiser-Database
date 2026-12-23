@@ -575,12 +575,16 @@
 
             <div class="card" id="billScanCard">
                 <div class="card-header">🧾 Scan bill — split by item</div>
-                <p class="muted-note" style="margin-bottom:12px;">Photograph the bill, check the line items, then search and add exactly who shared each item. Each item is split only among its added people — nobody else is added. You are the payer.</p>
+                <p class="muted-note" style="margin-bottom:12px;">Photograph the bill, check the line items, then search and add exactly who shared each item. Each item is split only among its added people — nobody else is added. Choose who paid below.</p>
                 <input type="file" id="billPhoto" accept="image/*" onchange="onBillPhoto(this)">
                 <img id="billPreview" alt="Bill preview" style="display:none;width:100%;border-radius:14px;margin:8px 0;">
                 <button onclick="scanBill()" id="billScanBtn" class="btn btn-sm" style="margin-top:4px;">Scan bill</button>
                 <span id="billStatus" class="muted-note" style="margin-left:8px;"></span>
                 <input type="text" id="billDesc" placeholder="Description (e.g. Bill split: Restaurant)" style="margin-top:12px;">
+                <label class="field" style="margin-top:12px;">Paid by</label>
+                <div class="selected-people" id="billPayerChip"></div>
+                <input type="search" id="billPayerSearch" class="people-search" placeholder="Search payer name…" autocomplete="off" autocapitalize="words" oninput="rafOnce('billPayerResults',renderBillPayerResults)">
+                <div id="billPayerResults" class="people-results"></div>
                 <div id="billItems" style="margin-top:10px;"></div>
                 <button onclick="addBillItem()" class="btn btn-sm" style="margin-top:6px;">+ Add item manually</button>
                 <div style="display:flex;gap:10px;margin-top:12px;">
@@ -1186,6 +1190,7 @@
                 document.getElementById('tab-'+t).classList.toggle('active', t===tab);
                 document.getElementById('nav-'+t).classList.toggle('active', t===tab);
             });
+            if (tab==='add') renderBillPayer();
             if (tab==='dash') { renderDashboard(); renderSnapshot(); }
             if (tab==='insights') renderInsights();
             if (tab==='history'){ histLimit=50; renderHistory(); }
@@ -1479,6 +1484,7 @@
         // BILL SCAN — item-level split (index3)
         // =====================================================================
         let billItems = []; // {name,qty,price,people:Set}
+        let billPayer = ''; // '' = logged-in user
         let billImage = null; // {base64,mimeType}
         function onBillPhoto(input){
             const f = input.files && input.files[0]; if(!f) return;
@@ -1511,6 +1517,28 @@
                 alert(e.message==='gemini_not_configured' ? 'Bill scan is not configured yet (GEMINI_API_KEY missing). You can still add items manually.' : 'Scan failed: '+e.message);
             }finally{ btn.disabled=false; }
         }
+        function effectiveBillPayer(){ return billPayer || authName; }
+        function renderBillPayer(){
+            const box=document.getElementById('billPayerChip'); if(!box) return;
+            const payer=effectiveBillPayer();
+            box.innerHTML=payer?personChipHTML(payer,()=>'clearBillPayer()',false):'';
+        }
+        function renderBillPayerResults(){
+            const input=document.getElementById('billPayerSearch'), box=document.getElementById('billPayerResults');
+            if(!input||!box) return;
+            box.innerHTML=peopleResultsHTML(input.value, fuzzyPeople(input.value, new Set([effectiveBillPayer()])),
+                n=>`setBillPayer('${encJs(n)}')`);
+        }
+        function setBillPayer(name){
+            billPayer=name;
+            const input=document.getElementById('billPayerSearch'); if(input) input.value='';
+            renderBillPayer(); renderBillPayerResults(); scheduleBillTotals();
+        }
+        function clearBillPayer(){
+            billPayer='';
+            renderBillPayer(); renderBillPayerResults(); scheduleBillTotals();
+            const input=document.getElementById('billPayerSearch'); if(input) input.focus();
+        }
         function addBillItem(){ billItems.push({name:'',qty:1,price:0,people:new Set(authName?[authName]:[])}); renderBillItems(); }
         function deleteBillItem(i){ billItems.splice(i,1); renderBillItems(); }
         function billItemField(i,field,val){ billItems[i][field] = (field==='name') ? val : (parseFloat(val)||0); if(field!=='name') scheduleBillTotals(); }
@@ -1527,6 +1555,7 @@
         function removeBillPerson(i,name){ billItems[i].people.delete(name); renderBillChips(i); scheduleBillTotals(); }
         function renderBillChips(i){ const box=document.getElementById('billChips-'+i); if(!box||!billItems[i]) return; box.innerHTML=Array.from(billItems[i].people).map(n=>personChipHTML(n, x=>`removeBillPerson(${i},'${encJs(x)}')`, false)).join(''); renderBillResults(i); }
         function renderBillItems(){
+            renderBillPayer();
             const box=document.getElementById('billItems'); if(!box) return;
             if(!billItems.length){ box.innerHTML='<div class="muted-note">No items yet — scan a bill or add items manually.</div>'; renderBillTotals(); return; }
             box.innerHTML = billItems.map((it,i)=>`
@@ -1565,10 +1594,11 @@
             const {totals,itemsTotal,extra,grand}=billPersonTotals();
             const rows=Object.keys(totals).sort((a,b)=>totals[b]-totals[a])
               .map(p=>`<div class="dash-row"><span>${esc(p)}${p===authName?' (you)':''}</span><span style="font-weight:700;">${fmt(totals[p])}</span></div>`).join('');
-            box.innerHTML=`<div class="muted-note">Items ${fmt(itemsTotal)} + tax/service ${fmt(extra)} = <b>${fmt(grand)}</b></div>${rows}`;
+            box.innerHTML=`<div class="muted-note">Paid by <b>${esc(effectiveBillPayer())}</b> · Items ${fmt(itemsTotal)} + tax/service ${fmt(extra)} = <b>${fmt(grand)}</b></div>${rows}`;
         }
         async function saveBillSplit(){
             if(!authName){ alert('Log in first.'); return; }
+            if(!effectiveBillPayer()){ alert('Choose who paid.'); return; }
             if(!billItems.length){ alert('Add at least one item.'); return; }
             for(const it of billItems){
                 if(!it.people.size){ alert('Add at least one person for "'+(it.name||'an item')+'".'); return; }
@@ -1580,13 +1610,13 @@
             const desc=(document.getElementById('billDesc').value.trim()||('Bill split: '+new Date().toLocaleDateString('en-IN')));
             const stamp=Date.now(), ts=new Date().toISOString();
             const records=Object.keys(totals).filter(p=>totals[p]>0.005)
-              .map(p=>mkRec(stamp,desc,Math.round(totals[p]*100)/100,authName,p,'Food','General',ts));
+              .map(p=>mkRec(stamp,desc,Math.round(totals[p]*100)/100,effectiveBillPayer(),p,'Food','General',ts));
             if(!records.length){ alert('Nothing to save.'); return; }
             const btn=document.getElementById('billSaveBtn'); btn.disabled=true;
             try{
                 await api('add_expense',{records});
                 alert('Bill split saved: '+fmt(grand)+' across '+records.length+' people.');
-                billItems=[]; billImage=null;
+                billItems=[]; billImage=null; billPayer='';
                 document.getElementById('billPhoto').value=''; document.getElementById('billPreview').style.display='none';
                 document.getElementById('billDesc').value=''; document.getElementById('billTax').value=0; document.getElementById('billService').value=0;
                 document.getElementById('billStatus').textContent='';
