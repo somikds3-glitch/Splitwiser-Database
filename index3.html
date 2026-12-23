@@ -289,6 +289,113 @@
         @media (prefers-reduced-motion:reduce){
             *,*::before,*::after{animation:none!important;transition:none!important;scroll-behavior:auto!important}
         }
+
+        /* ============================================================
+           Motion & guidance layer — Apple-class, restrained, physical
+           ============================================================ */
+        :root{--ease-spring:cubic-bezier(.32,.72,.24,1);--ease-out:cubic-bezier(.22,1,.36,1)}
+        body{background:#f5f5f7}
+        .eyebrow{font-size:12px;font-weight:600;letter-spacing:.08em;text-transform:uppercase;color:var(--primary-dark);margin:0 0 6px}
+        .hero-title{font-size:34px;font-weight:700;letter-spacing:-.025em;line-height:1.08;margin:0 0 6px}
+        .hero-sub{font-size:17px;color:var(--muted);margin:0 0 22px;line-height:1.45}
+        .card{will-change:transform}
+        .card-header{font-size:22px}
+        /* Button press physics + loading */
+        .btn{position:relative;overflow:hidden;transition:background .3s var(--ease),transform .18s var(--ease-spring),box-shadow .35s var(--ease),opacity .3s}
+        .btn:hover{box-shadow:0 6px 20px rgba(0,0,0,.08)}
+        .btn:active{transform:scale(.975)}
+        .btn .sw-ripple{position:absolute;border-radius:50%;background:rgba(255,255,255,.45);transform:scale(0);animation:swRipple .65s var(--ease-out) forwards;pointer-events:none}
+        .btn-ghost .sw-ripple,.btn:not(.btn-primary) .sw-ripple{background:rgba(0,113,227,.16)}
+        @keyframes swRipple{to{transform:scale(2.6);opacity:0}}
+        .btn.sw-loading{pointer-events:none;opacity:.75}
+        .btn.sw-loading::after{content:"";width:16px;height:16px;margin-left:8px;border-radius:50%;border:2px solid rgba(255,255,255,.35);border-top-color:#fff;animation:swSpin .7s linear infinite}
+        @keyframes swSpin{to{transform:rotate(360deg)}}
+        /* Inputs: focus expansion */
+        input,select,textarea{transition:border-color .3s var(--ease),box-shadow .35s var(--ease),transform .35s var(--ease-spring),background .3s}
+        input:focus,select:focus,textarea:focus{transform:scale(1.008);background:#fff}
+        .sw-shake{animation:swShake .45s var(--ease-spring)}
+        @keyframes swShake{10%,90%{transform:translateX(-1px)}20%,80%{transform:translateX(2px)}30%,50%,70%{transform:translateX(-4px)}40%,60%{transform:translateX(4px)}}
+        /* Segmented split tools: sliding feel */
+        .split-tools{background:#e8e8ed;border-radius:980px;padding:4px;gap:2px}
+        .tool-chip{background:transparent;transition:all .4s var(--ease-spring)}
+        .tool-chip.active{background:#fff;color:var(--text);box-shadow:0 2px 10px rgba(0,0,0,.12);transform:scale(1.02)}
+        /* Tab transitions */
+        .tab-page.active{animation:swTabIn .55s var(--ease-out) both}
+        @keyframes swTabIn{from{opacity:0;transform:translateY(16px) scale(.995)}to{opacity:1;transform:none}}
+        .tab-page.active .card{animation:swCardIn .65s var(--ease-out) both}
+        .tab-page.active .card:nth-child(2){animation-delay:.07s}
+        .tab-page.active .card:nth-child(3){animation-delay:.14s}
+        @keyframes swCardIn{from{opacity:0;transform:translateY(22px)}to{opacity:1;transform:none}}
+        /* Bottom nav sliding pill */
+        .bottom-nav{padding:6px 10px calc(6px + env(safe-area-inset-bottom,0px))}
+        .nav-btn{position:relative;border-radius:980px;z-index:1}
+        .nav-btn::before{content:"";position:absolute;inset:2px 6px;border-radius:980px;background:rgba(0,113,227,.1);opacity:0;transform:scale(.8);transition:all .45s var(--ease-spring);z-index:-1}
+        .nav-btn.active::before{opacity:1;transform:scale(1)}
+        .nav-btn.active .nav-ico{transform:translateY(-2px) scale(1.12)}
+        .nav-ico{filter:grayscale(.25)}
+        /* Modals as sheets */
+        .modal-overlay{transition:opacity .35s var(--ease)}
+        .modal-box{animation:swSheetIn .55s var(--ease-spring) both}
+        @keyframes swSheetIn{from{opacity:0;transform:translateY(46px) scale(.98)}to{opacity:1;transform:none}}
+        @media(max-width:560px){.modal-overlay{align-items:flex-end;padding:0}.modal-box{border-radius:24px 24px 0 0;max-width:none;padding-bottom:calc(30px + env(safe-area-inset-bottom,0px))}#loginOverlay{align-items:center;padding:20px}#loginOverlay .modal-box{border-radius:22px}}
+        /* Rows stagger + avatars */
+        .dash-row,.user-option{animation:swRowIn .5s var(--ease-out) both}
+        @keyframes swRowIn{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+        .sw-avatar{flex:0 0 auto;width:36px;height:36px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;font-size:13px;font-weight:600;letter-spacing:.02em;margin-right:12px;color:#fff;background:#86868b}
+        .sw-avatar.c0{background:#0071e3}.sw-avatar.c1{background:#34c759}.sw-avatar.c2{background:#5e5ce6}.sw-avatar.c3{background:#bf5af2}.sw-avatar.c4{background:#ff9f0a}.sw-avatar.c5{background:#64d2ff;color:#1d1d1f}
+        .pill{background:#f5f5f7;border:1px solid var(--hairline)}
+        /* Stats count-up + progress */
+        .stat{background:#fff}
+        .stat-value{font-size:26px}
+        .progress-fill{transition:width 1.1s var(--ease-out)}
+        .chart-wrap svg rect,.chart-wrap svg path{transition:opacity .3s}
+        /* Skeleton shimmer while syncing */
+        body.sw-syncing .card{position:relative}
+        body.sw-syncing #statusBadge::after{content:"";display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--primary);margin-left:7px;animation:swPulse 1s ease-in-out infinite}
+        @keyframes swPulse{0%,100%{opacity:.25;transform:scale(.8)}50%{opacity:1;transform:scale(1.15)}}
+        .skeleton::after{content:"";position:absolute;inset:0;background:linear-gradient(100deg,transparent 30%,rgba(0,0,0,.05) 50%,transparent 70%);animation:swShimmer 1.4s infinite}
+        @keyframes swShimmer{from{transform:translateX(-100%)}to{transform:translateX(100%)}}
+        /* Snackbar spring */
+        .snackbar{animation:swSnack .6s var(--ease-spring) both;border-radius:980px;padding:13px 22px}
+        @keyframes swSnack{from{opacity:0;transform:translate(-50%,26px) scale(.94)}60%{opacity:1;transform:translate(-50%,-4px) scale(1.01)}to{opacity:1;transform:translate(-50%,0)}}
+        /* Success check draw */
+        .sw-check{width:64px;height:64px;margin:4px auto 14px;display:block}
+        .sw-check circle{fill:none;stroke:#34c759;stroke-width:2.5;stroke-dasharray:166;stroke-dashoffset:166;animation:swDraw .7s var(--ease-out) forwards}
+        .sw-check path{fill:none;stroke:#34c759;stroke-width:3.5;stroke-linecap:round;stroke-linejoin:round;stroke-dasharray:48;stroke-dashoffset:48;animation:swDraw .45s .45s var(--ease-out) forwards}
+        @keyframes swDraw{to{stroke-dashoffset:0}}
+        /* Empty states */
+        .sw-empty{text-align:center;padding:34px 18px 26px;color:var(--muted)}
+        .sw-empty svg{width:72px;height:72px;margin-bottom:14px;opacity:.9}
+        .sw-empty .sw-empty-t{font-size:19px;font-weight:600;color:var(--text);letter-spacing:-.015em;margin-bottom:5px}
+        .sw-empty p{font-size:15px;margin:0 auto 16px;max-width:34ch;line-height:1.45}
+        /* Help button */
+        #swHelpBtn{position:fixed;right:18px;bottom:calc(92px + env(safe-area-inset-bottom,0px));width:44px;height:44px;border-radius:50%;border:1px solid var(--hairline);background:rgba(251,251,253,.85);backdrop-filter:saturate(180%) blur(20px);-webkit-backdrop-filter:saturate(180%) blur(20px);color:var(--primary-dark);font-size:19px;font-weight:600;cursor:pointer;z-index:950;box-shadow:0 8px 28px rgba(0,0,0,.12);transition:transform .35s var(--ease-spring),box-shadow .35s;font-family:inherit}
+        #swHelpBtn:hover{transform:scale(1.07);box-shadow:0 12px 34px rgba(0,0,0,.16)}
+        #swHelpBtn:active{transform:scale(.94)}
+        /* Guided tour */
+        #swTour{position:fixed;inset:0;z-index:2000;display:none}
+        #swTour.on{display:block}
+        #swTourDim{position:absolute;inset:0;background:rgba(29,29,31,.48);backdrop-filter:blur(3px);-webkit-backdrop-filter:blur(3px);transition:opacity .4s}
+        #swTourSpot{position:absolute;border-radius:18px;box-shadow:0 0 0 9999px rgba(29,29,31,.48),0 0 0 2px rgba(255,255,255,.9),0 18px 50px rgba(0,0,0,.3);transition:all .55s var(--ease-spring);pointer-events:none}
+        #swTourCard{position:absolute;left:50%;transform:translateX(-50%);width:min(400px,calc(100vw - 36px));background:#fff;border-radius:22px;padding:26px 26px 20px;box-shadow:0 30px 80px rgba(0,0,0,.28);animation:swSheetIn .5s var(--ease-spring) both}
+        #swTourCard .eyebrow{margin-bottom:4px}
+        #swTourTitle{font-size:23px;font-weight:700;letter-spacing:-.02em;line-height:1.15;margin:0 0 8px}
+        #swTourBody{font-size:16px;color:#424245;line-height:1.5;margin:0 0 18px}
+        #swTourDots{display:flex;gap:6px;justify-content:center;margin:14px 0 4px}
+        #swTourDots i{width:7px;height:7px;border-radius:50%;background:#d2d2d7;transition:all .4s var(--ease-spring)}
+        #swTourDots i.on{background:var(--primary);width:22px;border-radius:980px}
+        .sw-tour-row{display:flex;gap:10px;align-items:center}
+        .sw-tour-row .btn{width:auto;flex:1;padding:12px 18px;font-size:16px}
+        /* Celebration */
+        #swCelebrate{position:fixed;inset:0;pointer-events:none;z-index:1900;overflow:hidden}
+        .sw-confetti{position:absolute;top:-14px;border-radius:3px;animation:swFall linear forwards}
+        @keyframes swFall{to{transform:translateY(108vh) rotate(560deg);opacity:0}}
+        .sw-ring{position:absolute;border:2px solid rgba(0,113,227,.55);border-radius:50%;transform:translate(-50%,-50%);animation:swRing .9s var(--ease-out) forwards}
+        @keyframes swRing{from{width:12px;height:12px;opacity:.9}to{width:190px;height:190px;opacity:0}}
+        /* Tilt hero */
+        .sw-tilt{transform-style:preserve-3d;transition:transform .5s var(--ease-out)}
+        @media (prefers-reduced-motion:reduce){#swCelebrate{display:none}.sw-check circle,.sw-check path{stroke-dashoffset:0}}
+
     </style>
 </head>
 <body>
@@ -409,6 +516,9 @@
     </div>
 
     <div class="container">
+        <p class="eyebrow">Splitwiser</p>
+        <h1 class="hero-title">Split expenses.<br>Stay friends.</h1>
+        <p class="hero-sub">Every shared cost, settled simply — you only ever see what involves you.</p>
 
         <!-- Context bar: who am I + which group -->
         <div class="card" style="background: #1f2937; color: white; padding: 15px;">
@@ -546,8 +656,8 @@
                 <div class="card-header">📈 Monthly spend <span class="pill" id="insightScope">All</span></div>
                 <div class="chart-wrap" id="barChart"></div>
                 <div class="legend">
-                    <span class="legend-item"><span class="legend-swatch" style="background:#c7d2fe;"></span>Group total</span>
-                    <span class="legend-item"><span class="legend-swatch" style="background:#6366f1;"></span>Your share</span>
+                    <span class="legend-item"><span class="legend-swatch" style="background:#d2d2d7;"></span>Group total</span>
+                    <span class="legend-item"><span class="legend-swatch" style="background:#0071e3;"></span>Your share</span>
                 </div>
             </div>
 
@@ -620,9 +730,9 @@
 
         const CATEGORIES = ["Food & Dining","Groceries","Rent","Utilities","Travel","Furniture","Shopping","Entertainment","Health","Other"];
         const CAT_COLORS = {
-            "Food & Dining":"#6366f1","Groceries":"#10b981","Rent":"#f59e0b","Utilities":"#3b82f6",
-            "Travel":"#ec4899","Furniture":"#8b5cf6","Shopping":"#14b8a6","Entertainment":"#ef4444",
-            "Health":"#22c55e","Other":"#94a3b8"
+            "Food & Dining":"#0071e3","Groceries":"#34c759","Rent":"#86868b","Utilities":"#64d2ff",
+            "Travel":"#5e5ce6","Furniture":"#aeaeb2","Shopping":"#bf5af2","Entertainment":"#ff9f0a",
+            "Health":"#30d158","Other":"#d2d2d7"
         };
 
         // --- Runtime state ---
@@ -1764,5 +1874,289 @@
 
         initAuth();
     </script>
+
+    <!-- ===== Guidance layer (decorative; no app logic) ===== -->
+    <button id="swHelpBtn" type="button" aria-label="Help and guided tour" title="Guided tour">?</button>
+    <div id="swCelebrate" aria-hidden="true"></div>
+    <div id="swTour" role="dialog" aria-modal="true" aria-labelledby="swTourTitle">
+        <div id="swTourSpot"></div>
+        <div id="swTourCard">
+            <p class="eyebrow" id="swTourStep">Welcome</p>
+            <h2 id="swTourTitle">Welcome to Splitwiser</h2>
+            <p id="swTourBody"></p>
+            <div class="sw-tour-row">
+                <button type="button" class="btn" id="swTourBack">Back</button>
+                <button type="button" class="btn btn-primary" id="swTourNext">Next</button>
+            </div>
+            <div id="swTourDots"></div>
+            <button type="button" class="btn btn-ghost" id="swTourSkip" style="margin-top:2px;font-size:15px;">Skip tour</button>
+        </div>
+    </div>
+
+    <script>
+    /* Guidance + motion layer. Decorative only: never alters app data,
+       auth, or API calls. Every block is guarded so a failure here
+       cannot break Splitwiser itself. */
+    (function(){
+      'use strict';
+      var reduced = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      function $(id){ return document.getElementById(id); }
+      function safe(fn){ try{ fn(); }catch(e){} }
+
+      /* ---- Button ripple + press physics ---- */
+      safe(function(){
+        document.addEventListener('pointerdown', function(e){
+          var b = e.target.closest && e.target.closest('.btn,.nav-btn,.tool-chip');
+          if(!b || reduced) return;
+          var r = b.getBoundingClientRect(), s = document.createElement('span');
+          s.className = 'sw-ripple';
+          var d = Math.max(r.width, r.height);
+          s.style.width = s.style.height = d + 'px';
+          s.style.left = (e.clientX - r.left - d/2) + 'px';
+          s.style.top = (e.clientY - r.top - d/2) + 'px';
+          b.appendChild(s); setTimeout(function(){ s.remove(); }, 700);
+        }, {passive:true});
+      });
+
+      /* ---- Loading state mirror: watch disabled primary buttons ---- */
+      safe(function(){
+        new MutationObserver(function(){
+          document.querySelectorAll('.btn').forEach(function(b){
+            b.classList.toggle('sw-loading', !!b.disabled && /wait|joining|saving|loading/i.test(b.textContent||''));
+          });
+        }).observe(document.body, {subtree:true, attributes:true, attributeFilter:['disabled'], childList:true, characterData:true});
+      });
+
+      /* ---- Syncing skeleton pulse via status badge ---- */
+      safe(function(){
+        var badge = $('statusBadge'); if(!badge) return;
+        new MutationObserver(function(){
+          document.body.classList.toggle('sw-syncing', /sync|connect/i.test(badge.textContent||''));
+        }).observe(badge, {childList:true, characterData:true, subtree:true});
+      });
+
+      /* ---- Inline validation shake on login/join errors ---- */
+      safe(function(){
+        ['loginError','joinError'].forEach(function(id){
+          var el = $(id); if(!el) return;
+          new MutationObserver(function(){
+            if(el.style.display !== 'none' && el.textContent.trim()){
+              var box = el.closest('.modal-box');
+              if(box && !reduced){ box.classList.remove('sw-shake'); void box.offsetWidth; box.classList.add('sw-shake'); }
+            }
+          }).observe(el, {attributes:true, childList:true, characterData:true, subtree:true});
+        });
+      });
+
+      /* ---- Count-up stats: ends at exact original text ---- */
+      safe(function(){
+        var seen = {};
+        function countUp(el){
+          var finalText = el.textContent.trim();
+          var m = finalText.match(/-?[\d,]+(?:\.\d+)?/); if(!m || reduced) return;
+          var target = parseFloat(m[0].replace(/,/g,''));
+          if(!isFinite(target) || target === 0) return;
+          var prefix = finalText.slice(0, m.index), suffix = finalText.slice(m.index + m[0].length);
+          var decimals = (m[0].split('.')[1]||'').length, start = null, dur = 850;
+          function frame(t){
+            if(!start) start = t;
+            var p = Math.min(1, (t-start)/dur), e = 1-Math.pow(1-p,3);
+            var v = target*e;
+            el.textContent = prefix + v.toLocaleString('en-IN',{minimumFractionDigits:decimals,maximumFractionDigits:decimals}) + suffix;
+            if(p < 1) requestAnimationFrame(frame); else el.textContent = finalText;
+          }
+          requestAnimationFrame(frame);
+        }
+        ['sWeek','sMonth','sYear'].forEach(function(id){
+          var el = $(id); if(!el) return;
+          new MutationObserver(function(){
+            var v = el.textContent.trim();
+            if(v && v !== '—' && seen[id] !== v){ seen[id] = v; countUp(el); }
+          }).observe(el, {childList:true, characterData:true, subtree:true});
+        });
+      });
+
+      /* ---- Avatar initials + row stagger ---- */
+      safe(function(){
+        function initials(name){
+          return name.trim().split(/\s+/).slice(0,2).map(function(w){return w[0]||'';}).join('').toUpperCase() || '?';
+        }
+        function enhance(){
+          document.querySelectorAll('.user-option,.dash-row').forEach(function(row, i){
+            row.style.animationDelay = Math.min(i,10)*45 + 'ms';
+            if(row.querySelector('.sw-avatar')) return;
+            var nameEl = row.querySelector('.user-name') || row.querySelector('span,div,b,strong');
+            var name = nameEl ? nameEl.textContent.trim() : '';
+            if(!name || name.length > 40) return;
+            var a = document.createElement('span');
+            var h = 0; for(var k=0;k<name.length;k++) h = (h*31 + name.charCodeAt(k)) % 6;
+            a.className = 'sw-avatar c' + h; a.textContent = initials(name); a.setAttribute('aria-hidden','true');
+            row.insertBefore(a, row.firstChild);
+          });
+        }
+        new MutationObserver(function(){ enhance(); }).observe(document.body, {childList:true, subtree:true});
+        enhance();
+      });
+
+      /* ---- Empty states with guidance ---- */
+      safe(function(){
+        var art = '<svg viewBox="0 0 72 72" fill="none" aria-hidden="true"><circle cx="36" cy="36" r="30" stroke="#d2d2d7" stroke-width="2"/><path d="M24 38c4-7 20-7 24 0" stroke="#0071e3" stroke-width="2.5" stroke-linecap="round"/><circle cx="28" cy="29" r="2.4" fill="#1d1d1f"/><circle cx="44" cy="29" r="2.4" fill="#1d1d1f"/></svg>';
+        function emptyHTML(title, body, cta, tab){
+          return '<div class="sw-empty">' + art + '<div class="sw-empty-t">' + title + '</div><p>' + body + '</p>' +
+            (cta ? '<button type="button" class="btn btn-primary btn-sm" data-sw-goto="' + tab + '">' + cta + '</button>' : '') + '</div>';
+        }
+        function check(){
+          var dash = $('dashboardList'), hist = $('expenseList');
+          if(dash && /All settled up/.test(dash.textContent) && !dash.querySelector('.sw-empty'))
+            dash.innerHTML = emptyHTML('All settled up', 'Nothing outstanding. Add an expense and balances will appear here automatically.', 'Add an expense', 'add');
+          if(hist && /No transactions match/.test(hist.textContent) && !hist.querySelector('.sw-empty'))
+            hist.innerHTML = emptyHTML('No transactions yet', 'Your shared expenses will live here — searchable, filterable, exportable.', 'Add your first expense', 'add');
+        }
+        document.addEventListener('click', function(e){
+          var b = e.target.closest && e.target.closest('[data-sw-goto]');
+          if(b && typeof window.switchTab === 'function') window.switchTab(b.getAttribute('data-sw-goto'));
+        });
+        new MutationObserver(check).observe(document.body, {childList:true, subtree:true});
+        check();
+      });
+
+      /* ---- Celebration: classy blue/grey/white, brief ---- */
+      function celebrate(x, y){
+        if(reduced) return;
+        var host = $('swCelebrate'); if(!host) return;
+        var colors = ['#0071e3','#64d2ff','#34c759','#d2d2d7','#ffffff','#86868b'];
+        for(var i=0;i<42;i++){
+          var c = document.createElement('span'); c.className = 'sw-confetti';
+          var size = 5 + Math.random()*6;
+          c.style.cssText = 'left:'+(Math.random()*100)+'vw;width:'+size+'px;height:'+(size*1.6)+'px;background:'+colors[i%colors.length]+
+            ';animation-duration:'+(1.5+Math.random()*1.1)+'s;animation-delay:'+(Math.random()*.25)+'s;opacity:.92';
+          host.appendChild(c); (function(el){ setTimeout(function(){ el.remove(); }, 3000); })(c);
+        }
+        if(x != null){
+          var ring = document.createElement('span'); ring.className = 'sw-ring';
+          ring.style.left = x+'px'; ring.style.top = y+'px'; host.appendChild(ring);
+          setTimeout(function(){ ring.remove(); }, 1000);
+        }
+      }
+      safe(function(){
+        var notify = $('notifyModal');
+        if(notify){
+          var wasOpen = false;
+          new MutationObserver(function(){
+            var open = notify.style.display === 'flex';
+            if(open && !wasOpen){
+              var box = notify.querySelector('.modal-box');
+              if(box && !box.querySelector('.sw-check')){
+                var svg = document.createElementNS('http://www.w3.org/2000/svg','svg');
+                svg.setAttribute('viewBox','0 0 56 56'); svg.setAttribute('class','sw-check'); svg.setAttribute('aria-hidden','true');
+                svg.innerHTML = '<circle cx="28" cy="28" r="26"/><path d="M17 29l8 8 15-16"/>';
+                box.insertBefore(svg, box.firstChild);
+              }
+              celebrate(window.innerWidth/2, window.innerHeight/3);
+            }
+            wasOpen = open;
+          }).observe(notify, {attributes:true, attributeFilter:['style']});
+        }
+        var settle = $('settleList');
+        if(settle) new MutationObserver(function(){
+          if(/Everyone is settled/.test(settle.textContent)) celebrate(window.innerWidth/2, window.innerHeight/3);
+        }).observe(settle, {childList:true, subtree:true});
+      });
+
+      /* ---- Subtle tilt on first dashboard/context card ---- */
+      safe(function(){
+        if(reduced || !window.matchMedia('(hover:hover)').matches) return;
+        var card = document.querySelector('.container .card'); if(!card) return;
+        card.classList.add('sw-tilt');
+        card.addEventListener('pointermove', function(e){
+          var r = card.getBoundingClientRect();
+          var rx = ((e.clientY-r.top)/r.height - .5) * -2.2;
+          var ry = ((e.clientX-r.left)/r.width - .5) * 2.2;
+          card.style.transform = 'perspective(900px) rotateX('+rx+'deg) rotateY('+ry+'deg)';
+        });
+        card.addEventListener('pointerleave', function(){ card.style.transform = ''; });
+      });
+
+      /* ---- Guided tour ---- */
+      safe(function(){
+        var steps = [
+          {sel:'#loginOverlay .modal-box', eyebrow:'Welcome', title:'Welcome to Splitwiser',
+           body:'Log in with your name and PIN — or tap “New here? Join Splitwiser” to create your account in seconds. You only ever see transactions involving you.'},
+          {sel:'#tab-add .card', tab:'add', eyebrow:'Step 1 · Add', title:'Add an expense',
+           body:'Describe it, enter the total, choose who is involved, and split equally, by exact amount, percent, or shares. Negative total? That logs a refund.'},
+          {sel:'#nav-dash', tab:'dash', eyebrow:'Step 2 · Dashboard', title:'See who owes whom',
+           body:'Your balances update automatically, with a spend snapshot for the week, month, and year.'},
+          {sel:'#tab-dash .card', tab:'dash', eyebrow:'Step 3 · Settle', title:'Settle up in one tap',
+           body:'“Settle up” finds the fewest payments that clear everyone — with UPI pay links where available.'},
+          {sel:'#nav-history', tab:'history', eyebrow:'Step 4 · History', title:'History & insights',
+           body:'Search and filter every transaction, export a statement or CSV, and check category insights and budgets.'},
+          {sel:null, eyebrow:'You are set', title:'That is everything',
+           body:'Change your PIN anytime from the top card. Replay this tour whenever you like with the ? button. Happy splitting.'}
+        ];
+        var tour = $('swTour'), spot = $('swTourSpot'), card = $('swTourCard');
+        var title = $('swTourTitle'), body = $('swTourBody'), eyebrow = $('swTourStep'), dots = $('swTourDots');
+        var back = $('swTourBack'), next = $('swTourNext'), skip = $('swTourSkip'), help = $('swHelpBtn');
+        var idx = 0;
+        function loggedIn(){ var o = $('loginOverlay'); return !o || o.style.display === 'none'; }
+        function render(){
+          var st = steps[idx];
+          if(st.tab && loggedIn() && typeof window.switchTab === 'function') window.switchTab(st.tab);
+          eyebrow.textContent = st.eyebrow; title.textContent = st.title; body.textContent = st.body;
+          back.style.visibility = idx === 0 ? 'hidden' : 'visible';
+          next.textContent = idx === steps.length-1 ? 'Done' : 'Next';
+          dots.innerHTML = steps.map(function(_,i){ return '<i class="'+(i===idx?'on':'')+'"></i>'; }).join('');
+          requestAnimationFrame(function(){ position(st); });
+        }
+        function position(st){
+          var el = st.sel ? document.querySelector(st.sel) : null;
+          var vh = window.innerHeight;
+          if(el && el.offsetParent !== null || el && st.sel.indexOf('login') > -1){
+            el.scrollIntoView({block:'center', behavior: reduced ? 'auto' : 'smooth'});
+            setTimeout(function(){
+              var r = el.getBoundingClientRect(), pad = 8;
+              spot.style.display = 'block';
+              spot.style.left = (r.left-pad)+'px'; spot.style.top = (r.top-pad)+'px';
+              spot.style.width = (r.width+pad*2)+'px'; spot.style.height = (Math.min(r.height, vh*.55)+pad*2)+'px';
+              var cardH = card.offsetHeight;
+              card.style.top = (r.bottom + cardH + 28 < vh ? r.bottom + 18 : Math.max(16, vh - cardH - 20)) + 'px';
+            }, reduced ? 0 : 320);
+          } else {
+            spot.style.display = 'none';
+            card.style.top = Math.max(16, (vh - card.offsetHeight)/2) + 'px';
+          }
+        }
+        function start(fromHelp){
+          idx = (!fromHelp && !loggedIn()) ? 0 : (loggedIn() ? 1 : 0);
+          tour.classList.add('on'); render();
+          next.focus();
+        }
+        function end(){
+          tour.classList.remove('on');
+          try{ localStorage.setItem('sw_tour_done','1'); }catch(e){}
+        }
+        next.addEventListener('click', function(){ if(idx >= steps.length-1) end(); else { idx++; render(); } });
+        back.addEventListener('click', function(){ if(idx > 0){ idx--; render(); } });
+        skip.addEventListener('click', end);
+        tour.addEventListener('click', function(e){ if(e.target === tour) end(); });
+        document.addEventListener('keydown', function(e){
+          if(!tour.classList.contains('on')) return;
+          if(e.key === 'Escape') end();
+          if(e.key === 'ArrowRight') next.click();
+          if(e.key === 'ArrowLeft') back.click();
+        });
+        window.addEventListener('resize', function(){ if(tour.classList.contains('on')) position(steps[idx]); });
+        if(help) help.addEventListener('click', function(){ start(true); });
+        /* First visit: offer after login, never block it */
+        var done = false; try{ done = !!localStorage.getItem('sw_tour_done'); }catch(e){}
+        if(!done){
+          var iv = setInterval(function(){
+            if(loggedIn()){ clearInterval(iv); setTimeout(function(){ start(false); }, 900); }
+          }, 700);
+          setTimeout(function(){ clearInterval(iv); }, 120000);
+        }
+      });
+    })();
+    </script>
+
 </body>
 </html>
