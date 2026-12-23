@@ -389,15 +389,17 @@
             <input type="hidden" id="editId">
             <label class="field">Description</label>
             <input type="text" id="editDesc">
-            <label class="field">Total paid (₹)</label>
+            <label class="field">This person's share (₹)</label>
             <input type="number" id="editAmount">
             <label class="field">Category</label>
             <select id="editCategory"></select>
             <div style="display:flex;gap:10px;">
-                <div style="flex:1"><label class="field">Paid by (you)</label><select id="editPayer" disabled></select></div>
-                <div style="flex:1"><label class="field">For</label><select id="editBeneficiary"></select></div>
+                <div style="flex:1"><label class="field">Paid by</label><div class="selected-people" id="editPayerChip"></div></div>
+                <div style="flex:1"><label class="field">For</label><input type="hidden" id="editBeneficiary"><div class="selected-people" id="editBeneficiaryChip"></div>
+                <input type="search" id="editBeneficiarySearch" class="people-search" placeholder="Search name…" autocomplete="off" autocapitalize="words" oninput="rafOnce('editBeneficiaryResults',renderEditBeneficiaryResults)">
+                <div id="editBeneficiaryResults" class="people-results"></div></div>
             </div>
-            <button onclick="saveEdit()" class="btn btn-primary" style="margin-top:10px;">Save changes</button>
+            <button onclick="saveEdit()" id="editSaveBtn" class="btn btn-primary" style="margin-top:10px;">Save changes</button>
             <button onclick="closeModal('editModal')" class="btn btn-ghost" style="margin-top:5px;">Cancel</button>
         </div>
     </div>
@@ -406,7 +408,7 @@
     <div id="settleModal" class="modal-overlay">
         <div class="modal-box">
             <div style="font-size:1.2rem;font-weight:800;margin-bottom:6px;">🤝 Settle up</div>
-            <p class="muted-note" style="margin-bottom:14px;">The fewest payments that clear everyone in <b id="settleScope">this group</b>.</p>
+            <p class="muted-note" style="margin-bottom:14px;">The fewest payments involving you in <b id="settleScope">this group</b>. Each payment is recorded in its own group.</p>
             <div id="settleList"></div>
             <button onclick="closeModal('settleModal')" class="btn btn-ghost" style="margin-top:10px;">Close</button>
         </div>
@@ -433,7 +435,7 @@
             <input type="password" id="newPin" inputmode="numeric" autocomplete="new-password" placeholder="New PIN" maxlength="8">
             <label class="field">Confirm new PIN</label>
             <input type="password" id="newPin2" inputmode="numeric" autocomplete="new-password" placeholder="Confirm new PIN" maxlength="8">
-            <button onclick="changePin()" class="btn btn-primary" style="margin-top:10px;">Change PIN</button>
+            <button onclick="changePin()" id="changePinBtn" class="btn btn-primary" style="margin-top:10px;">Change PIN</button>
             <button onclick="closeModal('changePinModal')" class="btn btn-ghost" style="margin-top:5px;">Cancel</button>
         </div>
     </div>
@@ -444,8 +446,11 @@
             <div style="font-size:1.2rem;font-weight:800;margin-bottom:10px;">👑 Admin: reset PIN</div>
             <p class="muted-note" style="margin-bottom:10px;">Clears that person's PIN and sessions. They set a new PIN on next login. You still cannot see their transactions.</p>
             <label class="field">Person</label>
-            <select id="adminTarget"></select>
-            <button onclick="adminReset()" class="btn btn-primary" style="margin-top:10px;">Reset their PIN</button>
+            <input type="hidden" id="adminTarget" value="">
+            <div class="selected-people" id="adminTargetChip"></div>
+            <input type="search" id="adminTargetSearch" class="people-search" placeholder="Search name…" autocomplete="off" autocapitalize="words" oninput="rafOnce('adminTargetResults',renderAdminResults)">
+            <div id="adminTargetResults" class="people-results"></div>
+            <button onclick="adminReset()" id="adminResetBtn" class="btn btn-primary" style="margin-top:10px;">Reset their PIN</button>
             <button onclick="closeModal('adminModal')" class="btn btn-ghost" style="margin-top:5px;">Cancel</button>
         </div>
     </div>
@@ -455,6 +460,7 @@
         <div class="modal-box">
             <div style="font-size:1.3rem;font-weight:800;margin-bottom:6px;">🔐 Splitwiser login</div>
             <p class="muted-note" style="margin-bottom:14px;">You only ever see transactions involving you.</p>
+            <div id="loginWrap">
             <label class="field">Your name</label>
             <input type="hidden" id="loginName" value="">
             <div id="loginSelected" class="selected-people" style="margin-top:0;"></div>
@@ -470,7 +476,9 @@
             </div>
             <div id="loginError" class="muted-note" style="display:none;color:var(--danger);font-weight:600;margin-bottom:10px;"></div>
                         <button onclick="submitLogin()" id="loginBtn" class="btn btn-primary">Log in</button>
+            <p class="muted-note" style="margin-top:10px;">Forgot PIN? Ask Somik to reset it.</p>
             <button onclick="toggleJoin(true)" class="btn btn-ghost" style="margin-top:8px;">New here? Join Splitwiser</button>
+            </div>
             <div id="joinWrap" style="display:none;margin-top:14px;border-top:1px solid #e5e7eb;padding-top:14px;">
                 <label class="field">Your full name</label><input id="joinName" placeholder="e.g. Priya Sharma">
                 <label class="field">Email</label><input id="joinEmail" type="email" placeholder="you@example.com">
@@ -527,8 +535,10 @@
                         <input type="number" id="totalAmount" placeholder="0.00" oninput="scheduleValidateMath()">
                     </div>
                     <div style="flex:1">
-                        <label class="field">Who paid?</label>
-                        <select id="payerSelect" disabled><option>Loading...</option></select>
+                        <label class="field">Paid by</label>
+                        <div class="selected-people" id="expensePayerChip"></div>
+                        <input type="search" id="expensePayerSearch" class="people-search" placeholder="Search payer name…" autocomplete="off" autocapitalize="words" oninput="rafOnce('expensePayerResults',renderExpensePayerResults)">
+                        <div id="expensePayerResults" class="people-results"></div>
                     </div>
                 </div>
 
@@ -563,7 +573,7 @@
                     <div class="tool-chip" id="modeShares" onclick="setMode('shares')">Shares</div>
                 </div>
 
-                <label class="field">Who is involved?</label>
+                <label class="field">Shared by</label>
                 <div class="people-picker">
                     <input type="search" id="peopleSearch" class="people-search" placeholder="Search name…" autocomplete="off" autocapitalize="words" oninput="rafOnce('peopleResults',renderPeopleResults)">
                     <div id="peopleResults" class="people-results"></div>
@@ -571,6 +581,7 @@
                 </div>
 
                 <div id="mathBar" class="validation-bar"></div>
+                <div id="expenseSummary" style="margin-top:8px;"></div>
                 <button onclick="addExpense()" id="saveBtn" class="btn btn-primary" style="margin-top: 15px;">Add expense</button>
                 <p class="muted-note" style="margin-top:8px;">Tip: enter a negative total (e.g. -500) to log a refund/credit.</p>
             </div>
@@ -588,8 +599,13 @@
                 <div class="selected-people" id="billPayerChip"></div>
                 <input type="search" id="billPayerSearch" class="people-search" placeholder="Search payer name…" autocomplete="off" autocapitalize="words" oninput="rafOnce('billPayerResults',renderBillPayerResults)">
                 <div id="billPayerResults" class="people-results"></div>
+                <div style="display:flex;gap:10px;margin-top:12px;">
+                    <div style="flex:1"><label class="field">Group / trip</label><input list="groupList" id="billGroup" placeholder="General" value="General"></div>
+                    <div style="flex:1"><label class="field">Date</label><input type="date" id="billDate"></div>
+                </div>
                 <div id="billItems" style="margin-top:10px;"></div>
                 <button onclick="addBillItem()" class="btn btn-sm" style="margin-top:6px;">+ Add item manually</button>
+                <button onclick="applySamePeopleAllItems()" class="btn btn-sm" style="margin-top:6px;">Same people for all items</button>
                 <div style="display:flex;gap:10px;margin-top:12px;">
                     <div style="flex:1"><label class="field">Discount (₹)</label><input type="number" id="billDiscount" value="0" min="0" step="0.01" oninput="scheduleBillTotals()"></div>
                     <div style="flex:1"><label class="field">Tax (₹)</label><input type="number" id="billTax" value="0" min="0" step="0.01" oninput="scheduleBillTotals()"></div>
@@ -605,20 +621,24 @@
                 <input type="text" id="newUserName" placeholder="Name">
                 <input type="email" id="newUserEmail" placeholder="Email ID">
                 <input type="text" id="newUserUpi" placeholder="UPI ID (optional, e.g. name@okhdfc)">
-                <button onclick="addOrUpgradeUser()" class="btn btn-sm" style="margin-top:4px;">Add / upgrade</button>
+                <button onclick="addOrUpgradeUser()" id="addUserBtn" class="btn btn-sm" style="margin-top:4px;">Add / upgrade</button>
                 <p class="muted-note" style="margin-top:8px;">A UPI ID lets others pay this person with one tap from the dashboard.</p>
             </div>
 
             <div class="card">
                 <div class="card-header">🔁 Recurring expenses <span class="pill">this device</span></div>
-                <p class="muted-note" style="margin-bottom:12px;">Rent, subscriptions, monthly bills. You pay the total; it is split only among the people you add below — nobody else is added. These auto-post once each month when the app is opened on this device.</p>
+                <p class="muted-note" style="margin-bottom:12px;">⚠ Saved on <b>this device only</b> — if you change phones, re-add them there or they stop. They auto-post once each month when the app is opened on this device. The total is split only among the people you add below — nobody else is added.</p>
                 <input type="text" id="recDesc" placeholder="e.g. Flat rent">
                 <div style="display:flex; gap:10px;">
                     <div style="flex:1"><label class="field">Amount (₹)</label><input type="number" id="recAmount" placeholder="0.00"></div>
                     <div style="flex:1"><label class="field">Day of month</label><input type="number" id="recDay" value="1" min="1" max="28"></div>
                 </div>
                 <div style="display:flex; gap:10px;">
-                    <div style="flex:1"><label class="field">Paid by</label><select id="recPayer" disabled></select></div>
+                    <div style="flex:1"><label class="field">Paid by</label>
+                        <div class="selected-people" id="recPayerChip"></div>
+                        <input type="search" id="recPayerSearch" class="people-search" placeholder="Search payer name…" autocomplete="off" autocapitalize="words" oninput="rafOnce('recPayerResults',renderRecPayerResults)">
+                        <div id="recPayerResults" class="people-results"></div>
+                    </div>
                     <div style="flex:1"><label class="field">Category</label><select id="recCategory"></select></div>
                 </div>
                 <label class="field">Split among (search and add exactly who shares this) — collect from added people</label>
@@ -627,8 +647,8 @@
                     <div id="recResults" class="people-results"></div>
                     <div id="recPeople" class="selected-people" style="margin-bottom:10px;"></div>
                 </div>
-                <p class="muted-note" style="margin-bottom:10px;">Total is split equally among you + added people. Everyone else in the registry gets no transaction.</p>
-                <button onclick="addRecurring()" class="btn btn-sm" style="margin-top:4px;">Add recurring</button>
+                <p class="muted-note" style="margin-bottom:10px;">Total is split equally among the payer + added people. Everyone else in the registry gets no transaction.</p>
+                <button onclick="addRecurring()" id="recSaveBtn" class="btn btn-sm" style="margin-top:4px;">Add recurring</button>
                 <div id="recList" style="margin-top:14px;"></div>
             </div>
         </div>
@@ -749,6 +769,16 @@
         let selectedUsers = new Set();
         let customValues = {};   // split-mode inputs, preserved across chip re-renders
         let recSelected = new Set();  // recurring: added people other than the payer
+        let expensePayer = '';        // '' = logged-in user
+        let recPayerName = '';        // '' = logged-in user
+        let adminTargetName = '';
+        let _expenseSeededFor = '';
+        function setBusy(btn, busy, busyLabel) {
+            const el = typeof btn === 'string' ? document.getElementById(btn) : btn;
+            if (!el) return false;
+            if (busy) { if (el.disabled) return false; el.dataset.label = el.textContent; el.disabled = true; el.textContent = busyLabel || 'Saving…'; return true; }
+            el.disabled = false; if (el.dataset.label) el.textContent = el.dataset.label; delete el.dataset.label; return true;
+        }
         let isSaving = false;
         let lastDeleted = null;     // for undo
         let snackTimer = null;
@@ -848,7 +878,7 @@
             if (!input || !box) return;
             box.innerHTML = peopleResultsHTML(input.value,
                 fuzzyPeople(input.value, null, loginUsers.map(u => u.name)),
-                n => `setLoginName('${encJs(n)}', true)`);
+                n => `setLoginName('${encJs(n)}', true)`, 'No person found — check spelling or join below');
         }
         function setLoginName(name, focusPin) {
             document.getElementById('loginName').value = name || '';
@@ -909,7 +939,7 @@
             }
         }
 
-        function toggleJoin(show){document.getElementById('joinWrap').style.display=show?'block':'none';}
+        function toggleJoin(show){document.getElementById('joinWrap').style.display=show?'block':'none';document.getElementById('loginWrap').style.display=show?'none':'block';}
         async function submitJoin(){
             const name=document.getElementById('joinName').value.trim();
             const email=document.getElementById('joinEmail').value.trim();
@@ -950,6 +980,7 @@
             const n2 = document.getElementById('newPin2').value;
             if (!/^[0-9]{4,8}$/.test(n1)) { alert('New PIN must be 4-8 digits.'); return; }
             if (n1 !== n2) { alert('New PINs do not match.'); return; }
+            if (!setBusy('changePinBtn', true)) return;
             try {
                 const out = await api('change_pin', { currentPin: cur, newPin: n1 });
                 authToken = out.token; localStorage.setItem('sw_token', authToken);
@@ -958,22 +989,43 @@
                 alert('PIN changed. Other devices have been logged out.');
             } catch (e) {
                 alert(e.message === 'wrong_pin' ? 'Current PIN is wrong.' : 'Could not change PIN: ' + e.message);
-            }
+            } finally { setBusy('changePinBtn', false); }
         }
 
         function openAdmin() {
-            const sel = document.getElementById('adminTarget');
-            sel.innerHTML = userNames().filter(n => n !== authName).map(n => `<option value="${esc(n)}">${esc(n)}</option>`).join('');
-            openModal('adminModal');
+            adminTargetName = ''; document.getElementById('adminTarget').value = '';
+            document.getElementById('adminTargetSearch').value = '';
+            renderAdminTarget(); openModal('adminModal');
         }
+        function renderAdminTarget() {
+            const box = document.getElementById('adminTargetChip'); if (!box) return;
+            box.innerHTML = adminTargetName ? personChipHTML(adminTargetName, () => 'clearAdminTarget()', false) : '';
+            renderAdminResults();
+        }
+        function renderAdminResults() {
+            const input = document.getElementById('adminTargetSearch'), box = document.getElementById('adminTargetResults');
+            if (!input || !box) return;
+            const exclude = new Set([authName]); if (adminTargetName) exclude.add(adminTargetName);
+            box.innerHTML = peopleResultsHTML(input.value, fuzzyPeople(input.value, exclude),
+                n => `setAdminTarget('${encJs(n)}')`, 'No person found');
+        }
+        function setAdminTarget(name) {
+            adminTargetName = name; document.getElementById('adminTarget').value = name;
+            document.getElementById('adminTargetSearch').value = ''; renderAdminTarget();
+        }
+        function clearAdminTarget() { adminTargetName = ''; document.getElementById('adminTarget').value = ''; renderAdminTarget(); }
         async function adminReset() {
-            const target = document.getElementById('adminTarget').value;
-            if (!target || !confirm('Reset PIN for ' + target + '? They will set a new PIN on next login.')) return;
+            const target = adminTargetName;
+            if (!target) { alert('Search and select a person first.'); return; }
+            if (!confirm('Reset PIN for ' + target + '? They will set a new PIN on next login.')) return;
+            if (!confirm('Are you sure? This clears ' + target + "'s PIN and logs them out everywhere.")) return;
+            if (!setBusy('adminResetBtn', true)) return;
             try {
                 await api('admin_reset_pin', { name: target });
                 closeModal('adminModal');
                 alert('PIN reset for ' + target + '.');
             } catch (e) { alert('Could not reset PIN: ' + e.message); }
+            finally { setBusy('adminResetBtn', false); }
         }
 
         function setStatus(msg) { const b=document.getElementById('statusBadge'); if(b) b.innerText = msg; }
@@ -1035,6 +1087,8 @@
             inp.value = (g && g !== 'All') ? g : 'General';
             const hint = document.getElementById('groupHint');
             if (hint) hint.textContent = (g && g !== 'All') ? '(from filter — editable)' : '';
+            const bg = document.getElementById('billGroup');
+            if (bg && (force || document.activeElement !== bg)) bg.value = (g && g !== 'All') ? g : 'General';
         }
 
         // =====================================================================
@@ -1263,9 +1317,9 @@
             scored.sort((a, b) => a.rank - b.rank || a.idx - b.idx || a.n.localeCompare(b.n));
             return scored.slice(0, 8).map(x => x.n);
         }
-        function peopleResultsHTML(query, matches, addCall) {
+        function peopleResultsHTML(query, matches, addCall, noneText) {
             if (!String(query || '').trim()) return '';
-            if (!matches.length) return '<div class="people-none">No items found</div>';
+            if (!matches.length) return '<div class="people-none">' + esc(noneText || 'No items found') + '</div>';
             return matches.map(n =>
                 `<button type="button" class="people-result" onclick="${addCall(n)}"><span>${esc(n)}${n === authName ? ' (you)' : ''}</span></button>`
             ).join('');
@@ -1280,6 +1334,35 @@
         // =====================================================================
         // UI: expense form interactions
         // =====================================================================
+        function effectiveExpensePayer(){ return expensePayer || authName; }
+        function renderExpensePayer(){
+            const box=document.getElementById('expensePayerChip'); if(!box) return;
+            const payer=effectiveExpensePayer();
+            box.innerHTML=payer?personChipHTML(payer,()=>'clearExpensePayer()',false,'Paid by: '):'';
+            renderExpensePayerResults();
+        }
+        function renderExpensePayerResults(){
+            const input=document.getElementById('expensePayerSearch'), box=document.getElementById('expensePayerResults');
+            if(!input||!box) return;
+            box.innerHTML=peopleResultsHTML(input.value, fuzzyPeople(input.value, new Set([effectiveExpensePayer()])),
+                n=>`setExpensePayer('${encJs(n)}')`, 'No person found');
+        }
+        function setExpensePayer(name){
+            expensePayer=name;
+            selectedUsers.add(name);   // payer shares by default (removable)
+            const input=document.getElementById('expensePayerSearch'); if(input) input.value='';
+            renderExpensePayer(); renderSelectedPeople(); renderPeopleResults(); validateMath();
+        }
+        function clearExpensePayer(){
+            expensePayer='';
+            if(authName) selectedUsers.add(authName);
+            renderExpensePayer(); renderSelectedPeople(); renderPeopleResults(); validateMath();
+            const input=document.getElementById('expensePayerSearch'); if(input) input.focus();
+        }
+        function seedExpensePayer(){
+            if(authName && _expenseSeededFor!==authName){ _expenseSeededFor=authName; expensePayer=''; selectedUsers.add(authName); }
+            renderExpensePayer();
+        }
         function renderPeopleResults() {
             const input = document.getElementById('peopleSearch');
             const box = document.getElementById('peopleResults');
@@ -1329,10 +1412,29 @@
             return custom;
         }
 
+        function expenseShares(total) {
+            const shares = {}; const custom = readCustom();
+            if (splitMode === 'equal') selectedUsers.forEach(u => shares[u] = total / selectedUsers.size);
+            else if (splitMode === 'amount') selectedUsers.forEach(u => shares[u] = custom[u] || 0);
+            else if (splitMode === 'percent') selectedUsers.forEach(u => shares[u] = total * ((custom[u]||0)/100));
+            else { const t = Array.from(selectedUsers).reduce((a,u)=>a+(custom[u]||0),0) || 1;
+                   selectedUsers.forEach(u => shares[u] = total * ((custom[u]||0)/t)); }
+            return shares;
+        }
+        function renderExpenseSummary(total) {
+            const box = document.getElementById('expenseSummary'); if (!box) return;
+            if (!total || selectedUsers.size === 0) { box.innerHTML=''; return; }
+            const payer = effectiveExpensePayer(); const shares = expenseShares(total);
+            const lines = Array.from(selectedUsers).filter(u => u !== payer && Math.abs(shares[u]) > 0.005)
+                .map(u => `<div class="dash-row"><span>${esc(u)}${u===authName?' (you)':''} owes ${esc(payer)}${payer===authName?' (you)':''}</span><span style="font-weight:700;">${fmt(Math.abs(shares[u]))}</span></div>`);
+            if (selectedUsers.has(payer)) lines.push(`<div class="dash-row"><span>${esc(payer)}${payer===authName?' (you)':''} — own share</span><span style="font-weight:700;">${fmt(Math.abs(shares[payer]||0))}</span></div>`);
+            box.innerHTML = lines.join('');
+        }
         function validateMath() {
             const bar = document.getElementById('mathBar');
             const total = parseFloat(document.getElementById('totalAmount').value) || 0;
             const btn = document.getElementById('saveBtn');
+            renderExpenseSummary(total);
             if (selectedUsers.size === 0 || total === 0) { bar.style.display = 'none'; return true; }
             bar.style.display = 'block';
 
@@ -1366,7 +1468,7 @@
         async function addExpense() {
             const desc = document.getElementById('desc').value.trim();
             const total = parseFloat(document.getElementById('totalAmount').value);
-            const payer = authName;
+            const payer = effectiveExpensePayer();
             const category = document.getElementById('categorySelect').value;
             const group = (document.getElementById('groupInput').value || 'General').trim() || 'General';
             const dateVal = document.getElementById('expenseDate').value;
@@ -1381,12 +1483,15 @@
                 beneficiaries: Array.from(selectedUsers),
                 mode: splitMode, custom: readCustom(), installments
             });
+            if (!setBusy('saveBtn', true)) return;
             try {
                 await api('add_expense', { records });
             } catch (e) {
+                setBusy('saveBtn', false);
                 if (e.message !== 'unauthorized') alert('Could not save expense: ' + e.message);
                 return;
             }
+            setBusy('saveBtn', false);
 
             // Receipt
             const displayTotal = Math.abs(total);
@@ -1412,10 +1517,10 @@
             document.getElementById('desc').value = '';
             document.getElementById('totalAmount').value = '';
             document.getElementById('installments').value = '1';
-            selectedUsers.clear();
+            selectedUsers.clear(); if (payer) selectedUsers.add(payer);
             customValues = {};
             document.getElementById('peopleSearch').value = '';
-            renderPeopleResults(); renderSelectedPeople();
+            renderPeopleResults(); renderSelectedPeople(); renderExpenseSummary(0);
             document.getElementById('mathBar').style.display = 'none';
 
             await refreshData(false);
@@ -1435,6 +1540,7 @@
                 return;
             }
             if (existing && !confirm(`'${name}' already exists. Update their email/UPI?`)) return;
+            if (!setBusy('addUserBtn', true)) return;
             try {
                 const out = await api('add_user', { name, email, upi });
                 clearUserInputs();
@@ -1443,7 +1549,7 @@
             } catch (e) {
                 if (e.message === 'email_in_use') alert("⛔ That email is already used by someone else.");
                 else if (e.message !== 'unauthorized') alert("Could not save user: " + e.message);
-            }
+            } finally { setBusy('addUserBtn', false); }
         }
         function clearUserInputs() {
             document.getElementById('newUserName').value = '';
@@ -1497,11 +1603,33 @@
             document.getElementById('editDesc').value = rec.desc;
             document.getElementById('editAmount').value = rec.amount;
             fillSelect('editCategory', CATEGORIES, expCat(rec));
-            fillSelect('editPayer', [authName], authName);
-            fillSelect('editBeneficiary', userNames(), rec.beneficiary);
+            document.getElementById('editPayerChip').innerHTML = personChipHTML(rec.payer, null, false, 'Paid by: ');
+            document.getElementById('editBeneficiary').value = rec.beneficiary;
+            document.getElementById('editBeneficiarySearch').value = '';
+            renderEditBeneficiary();
             openModal('editModal');
         }
+        function renderEditBeneficiary() {
+            const name = document.getElementById('editBeneficiary').value;
+            const box = document.getElementById('editBeneficiaryChip'); if (!box) return;
+            box.innerHTML = name ? personChipHTML(name, () => 'clearEditBeneficiary()', false) : '';
+            renderEditBeneficiaryResults();
+        }
+        function renderEditBeneficiaryResults() {
+            const input = document.getElementById('editBeneficiarySearch'), box = document.getElementById('editBeneficiaryResults');
+            if (!input || !box) return;
+            const cur = document.getElementById('editBeneficiary').value;
+            box.innerHTML = peopleResultsHTML(input.value, fuzzyPeople(input.value, new Set(cur?[cur]:[])),
+                n => `setEditBeneficiary('${encJs(n)}')`, 'No person found');
+        }
+        function setEditBeneficiary(name) {
+            document.getElementById('editBeneficiary').value = name;
+            document.getElementById('editBeneficiarySearch').value = ''; renderEditBeneficiary();
+        }
+        function clearEditBeneficiary() { document.getElementById('editBeneficiary').value = ''; renderEditBeneficiary(); }
         async function saveEdit() {
+            if (!document.getElementById('editBeneficiary').value) { alert('Search and select who this share is for.'); return; }
+            if (!setBusy('editSaveBtn', true)) return;
             const id = parseFloat(document.getElementById('editId').value);
             try {
                 await api('edit_expense', {
@@ -1512,9 +1640,11 @@
                     beneficiary: document.getElementById('editBeneficiary').value
                 });
             } catch (e) {
+                setBusy('editSaveBtn', false);
                 if (e.message !== 'unauthorized') alert("Could not save edit: " + e.message);
                 return;
             }
+            setBusy('editSaveBtn', false);
             closeModal('editModal');
             await refreshData(false);
         }
@@ -1546,7 +1676,7 @@
             try{
                 const out = await api('scan_bill', { imageBase64: billImage.base64, mimeType: billImage.mimeType });
                 const b = out.bill || {};
-                billItems = (b.items||[]).map(it=>({ name:String(it.name||'Item'), qty:Number(it.qty)||1, price:Number(it.price)||0, people:new Set(authName?[authName]:[]) }));
+                billItems = (b.items||[]).map(it=>({ name:String(it.name||'Item'), qty:Number(it.qty)||1, price:Number(it.price)||0, people:new Set(effectiveBillPayer()?[effectiveBillPayer()]:[]), touched:false }));
                 if(b.restaurant) document.getElementById('billDesc').value = 'Bill split: ' + b.restaurant;
                 document.getElementById('billDiscount').value = Math.abs(Number(b.discount)||0);
                 document.getElementById('billTax').value = Number(b.tax)||0;
@@ -1572,15 +1702,26 @@
         }
         function setBillPayer(name){
             billPayer=name;
+            billItems.forEach(it=>{ if(!it.touched) it.people=new Set([name]); });
+            renderBillItems();
             const input=document.getElementById('billPayerSearch'); if(input) input.value='';
             renderBillPayer(); renderBillPayerResults(); scheduleBillTotals();
         }
         function clearBillPayer(){
             billPayer='';
+            billItems.forEach(it=>{ if(!it.touched) it.people=new Set(authName?[authName]:[]); });
+            renderBillItems();
             renderBillPayer(); renderBillPayerResults(); scheduleBillTotals();
             const input=document.getElementById('billPayerSearch'); if(input) input.focus();
         }
-        function addBillItem(){ billItems.push({name:'',qty:1,price:0,people:new Set(authName?[authName]:[])}); renderBillItems(); }
+        function addBillItem(){ billItems.push({name:'',qty:1,price:0,people:new Set(effectiveBillPayer()?[effectiveBillPayer()]:[]),touched:false}); renderBillItems(); }
+        function applySamePeopleAllItems(){
+            if(!billItems.length){ alert('Add or scan items first.'); return; }
+            const src=[...billItems[0].people];
+            if(!src.length){ alert('Add people to the first item first, then apply to all.'); return; }
+            billItems.forEach(it=>{ it.people=new Set(src); it.touched=true; });
+            renderBillItems();
+        }
         function deleteBillItem(i){ billItems.splice(i,1); renderBillItems(); }
         function billItemField(i,field,val){ billItems[i][field] = (field==='name') ? val : (parseFloat(val)||0); if(field!=='name') scheduleBillTotals(); }
         function renderBillResults(i){
@@ -1590,10 +1731,10 @@
                 n=>`addBillPerson(${i},'${encJs(n)}')`);
         }
         function addBillPerson(i,name){
-            billItems[i].people.add(name); renderBillChips(i); scheduleBillTotals();
+            billItems[i].people.add(name); billItems[i].touched=true; renderBillChips(i); scheduleBillTotals();
             const input=document.getElementById('billSearch-'+i); if(input){ input.value=''; renderBillResults(i); input.focus(); }
         }
-        function removeBillPerson(i,name){ billItems[i].people.delete(name); renderBillChips(i); scheduleBillTotals(); }
+        function removeBillPerson(i,name){ billItems[i].people.delete(name); billItems[i].touched=true; renderBillChips(i); scheduleBillTotals(); }
         function renderBillChips(i){ const box=document.getElementById('billChips-'+i); if(!box||!billItems[i]) return; box.innerHTML=Array.from(billItems[i].people).map(n=>personChipHTML(n, x=>`removeBillPerson(${i},'${encJs(x)}')`, false)).join(''); renderBillResults(i); }
         function renderBillItems(){
             renderBillPayer();
@@ -1636,8 +1777,9 @@
             const box=document.getElementById('billTotals'); if(!box) return;
             if(!billItems.length){ box.innerHTML=''; return; }
             const {totals,itemsTotal,discount,tax,service,grand}=billPersonTotals();
+            const payer=effectiveBillPayer();
             const rows=Object.keys(totals).sort((a,b)=>totals[b]-totals[a])
-              .map(p=>`<div class="dash-row"><span>${esc(p)}${p===authName?' (you)':''}</span><span style="font-weight:700;">${fmt(totals[p])}</span></div>`).join('');
+              .map(p=>`<div class="dash-row"><span>${p===payer ? esc(p)+(p===authName?' (you)':'')+' — own share' : esc(p)+(p===authName?' (you)':'')+' owes '+esc(payer)+(payer===authName?' (you)':'')}</span><span style="font-weight:700;">${fmt(totals[p])}</span></div>`).join('');
             box.innerHTML=`<div class="muted-note">Paid by <b>${esc(effectiveBillPayer())}</b> · Items ${fmt(itemsTotal)}${discount>0?' − discount '+fmt(discount):''} + tax/service ${fmt(tax+service)} = <b>${fmt(grand)}</b></div>${rows}`;
         }
         async function saveBillSplit(){
@@ -1652,11 +1794,13 @@
             const sum=Object.values(totals).reduce((a,b)=>a+b,0);
             if(Math.abs(sum-grand)>0.05){ alert('Totals do not match the bill. Check items/tax.'); return; }
             const desc=(document.getElementById('billDesc').value.trim()||('Bill split: '+new Date().toLocaleDateString('en-IN')));
-            const stamp=Date.now(), ts=new Date().toISOString();
+            const billGroup=(document.getElementById('billGroup').value||'General').trim()||'General';
+            const billDateVal=document.getElementById('billDate').value;
+            const stamp=Date.now(), ts=billDateVal?new Date(billDateVal+'T12:00:00').toISOString():new Date().toISOString();
             const records=Object.keys(totals).filter(p=>totals[p]>0.005)
-              .map(p=>mkRec(stamp,desc,Math.round(totals[p]*100)/100,effectiveBillPayer(),p,'Food','General',ts));
+              .map(p=>mkRec(stamp,desc,Math.round(totals[p]*100)/100,effectiveBillPayer(),p,'Food & Dining',billGroup,ts));
             if(!records.length){ alert('Nothing to save.'); return; }
-            const btn=document.getElementById('billSaveBtn'); btn.disabled=true;
+            if(!setBusy('billSaveBtn',true)) return;
             try{
                 await api('add_expense',{records});
                 alert('Bill split saved: '+fmt(grand)+' across '+records.length+' people.');
@@ -1666,7 +1810,7 @@
                 document.getElementById('billStatus').textContent='';
                 renderBillItems(); refreshData(false);
             }catch(e){ if(e.message!=='unauthorized') alert('Could not save bill split: '+e.message); }
-            finally{ btn.disabled=false; }
+            finally{ setBusy('billSaveBtn',false); }
         }
 
         // =====================================================================
@@ -1680,19 +1824,42 @@
             return !Array.isArray(r.people) || !r.people.length ||
                    (userNames().length > 0 && r.people.length >= userNames().length);
         }
+        function effectiveRecPayer(){ return recPayerName || authName; }
+        function renderRecPayer(){
+            const box=document.getElementById('recPayerChip'); if(!box) return;
+            const payer=effectiveRecPayer();
+            box.innerHTML=payer?personChipHTML(payer,()=>'clearRecPayer()',false,'Paid by: '):'';
+            renderRecPayerResults();
+        }
+        function renderRecPayerResults(){
+            const input=document.getElementById('recPayerSearch'), box=document.getElementById('recPayerResults');
+            if(!input||!box) return;
+            box.innerHTML=peopleResultsHTML(input.value, fuzzyPeople(input.value, new Set([effectiveRecPayer()])),
+                n=>`setRecPayer('${encJs(n)}')`, 'No person found');
+        }
+        function setRecPayer(name){
+            recPayerName=name; recSelected.delete(name);
+            const input=document.getElementById('recPayerSearch'); if(input) input.value='';
+            renderRecPayer(); renderRecPeople();
+        }
+        function clearRecPayer(){
+            recPayerName=''; recSelected.delete(authName);
+            renderRecPayer(); renderRecPeople();
+            const input=document.getElementById('recPayerSearch'); if(input) input.focus();
+        }
         function renderRecResults() {
             const input = document.getElementById('recSearch');
             const box = document.getElementById('recResults');
             if (!input || !box) return;
-            const exclude = new Set(recSelected); if (authName) exclude.add(authName);
+            const exclude = new Set(recSelected); const rp=effectiveRecPayer(); if (rp) exclude.add(rp);
             box.innerHTML = peopleResultsHTML(input.value, fuzzyPeople(input.value, exclude),
                 n => `addRecPerson('${encJs(n)}')`);
         }
         function renderRecPeople() {
             const box = document.getElementById('recPeople'); if (!box) return;
-            const names = userNames();
-            Array.from(recSelected).forEach(n => { if (n === authName || !names.includes(n)) recSelected.delete(n); });
-            box.innerHTML = (authName ? personChipHTML(authName, null, true) : '') +
+            const names = userNames(); const payer = effectiveRecPayer();
+            Array.from(recSelected).forEach(n => { if (n === payer || !names.includes(n)) recSelected.delete(n); });
+            box.innerHTML = (payer ? personChipHTML(payer, null, false, 'Shared by: ') : '') +
                 Array.from(recSelected).map(n => personChipHTML(n, x => `removeRecPerson('${encJs(x)}')`, false)).join('');
             renderRecResults();
         }
@@ -1703,15 +1870,17 @@
             renderRecPeople();
         }
         function removeRecPerson(name) { recSelected.delete(name); renderRecPeople(); }
-        function addRecurring() {
+        async function addRecurring() {
             const desc = document.getElementById('recDesc').value.trim();
             const amount = parseFloat(document.getElementById('recAmount').value);
             const day = Math.min(28, Math.max(1, parseInt(document.getElementById('recDay').value||'1',10)));
-            const payer = authName;
+            const payer = effectiveRecPayer();
             const category = document.getElementById('recCategory').value;
             if (!desc || !amount || !payer) { alert("Please fill description, total paid and payer."); return; }
             const others = Array.from(recSelected).filter(n => n !== payer);
             if (!others.length) { alert("Add at least one other person who shares this — registry members are never added automatically."); return; }
+            if (payer !== authName && !others.includes(authName)) { alert("Add yourself too — you can only set up a recurring payment by someone else if you share it."); return; }
+            if (!setBusy('recSaveBtn', true)) return;
             const people = [payer, ...others];
             const list = getRecurring();
             list.push({ id: Date.now(), desc, amount, day, payer, category, people, lastPosted: null });
@@ -1719,7 +1888,7 @@
             document.getElementById('recDesc').value=''; document.getElementById('recAmount').value='';
             recSelected.clear(); document.getElementById('recSearch').value=''; renderRecPeople();
             renderRecurring();
-            processRecurring(); // post immediately if due this month
+            try { await processRecurring(); } finally { setBusy('recSaveBtn', false); } // post immediately if due this month
         }
         function deleteRecurring(id) {
             if (!confirm("Remove this recurring expense?")) return;
@@ -1734,15 +1903,15 @@
                 const now = new Date(); const mk = monthKey(now);
                 let changed = false, posted = false;
                 for (const r of list) {
-                    if (r.payer !== authName) continue;   // only auto-post my own
+                    if (r.payer !== authName && !(r.people||[]).includes(authName)) continue; // only when I'm involved
                     if (r.lastPosted === mk) continue;
                     if (now.getDate() < r.day) continue;
                     if (recPeopleSuspect(r)) continue; // empty or whole-registry: never expand, never auto-post
                     const valid = r.people.filter(p => userNames().includes(p));
-                    if (valid.length < 2 || !valid.includes(authName)) continue;
+                    if (valid.length < 2 || !valid.includes(r.payer)) continue;
                     const ts = new Date(now.getFullYear(), now.getMonth(), r.day, 12).toISOString();
                     const records = buildExpenseRecords({
-                        desc: r.desc + ' (auto)', total: r.amount, payer: authName,
+                        desc: r.desc + ' (auto)', total: r.amount, payer: r.payer,
                         category: r.category || 'Other', group: 'General', ts,
                         beneficiaries: valid, mode: 'equal', custom: {}, installments: 1
                     });
@@ -1755,6 +1924,13 @@
                 if (posted) await refreshData(false);
             } finally { recurringProcessing = false; }
         }
+        function recNextPost(r) {
+            const now = new Date(); const mk = monthKey(now);
+            let d = new Date(now.getFullYear(), now.getMonth(), r.day, 12);
+            if (r.lastPosted === mk || now.getDate() >= r.day && r.lastPosted === mk) d = addMonths(d, 1);
+            else if (now.getDate() > r.day && r.lastPosted !== mk) { /* overdue: posts on next open */ return 'on next app open (overdue)'; }
+            return d.toLocaleDateString('en-IN', { day:'numeric', month:'short', year:'numeric' });
+        }
         function renderRecurring() {
             const box = document.getElementById('recList'); if (!box) return;
             const list = getRecurring();
@@ -1764,6 +1940,7 @@
                     <div><div style="font-weight:600;">${esc(r.desc)}</div>
                     <div class="muted-note">${fmt0(r.amount)} total • day ${r.day} • paid by ${esc(r.payer)} • ${esc(r.category||'Other')}</div>
                     <div class="muted-note">Split among: ${esc((r.people||[]).join(', ') || '—')}</div>
+                    <div class="muted-note">Next posts: ${esc(recNextPost(r))} · this device only</div>
                     ${recPeopleSuspect(r) ? '<div class="muted-note" style="color:#b91c1c; font-weight:700;">⚠ check people — this will not auto-post. Delete and re-add, adding exactly who shares it.</div>' : ''}</div>
                     <button class="btn-delete" onclick="deleteRecurring(${r.id})">Remove</button>
                 </div>`).join('');
@@ -1775,40 +1952,50 @@
         function openSettle() {
             const g = currentGroup();
             document.getElementById('settleScope').textContent = g === 'All' ? (currentMe() ? `all of ${currentMe()}'s groups` : 'all groups') : g;
-            const bal = computeBalances(expenses, g);
-            const plan = simplifyDebts(bal).filter(p => p.from === authName || p.to === authName);
+            const groups = g === 'All'
+                ? Array.from(new Set(expenses.filter(e => e.payer === authName || e.beneficiary === authName).map(expGroup))).sort()
+                : [g];
+            let plan = [];
+            groups.forEach(gr => {
+                simplifyDebts(computeBalances(expenses, gr))
+                    .filter(p => p.from === authName || p.to === authName)
+                    .forEach(p => plan.push(Object.assign({}, p, { group: gr })));
+            });
             const box = document.getElementById('settleList');
-            if (!plan.length) { box.innerHTML = '<div class="muted-note" style="text-align:center;padding:10px;">🎉 Everyone is settled up.</div>'; openModal('settleModal'); return; }
+            if (!plan.length) { box.innerHTML = '<div class="muted-note" style="text-align:center;padding:10px;">🎉 You are settled up.</div>'; openModal('settleModal'); return; }
             box.innerHTML = plan.map((p, idx) => {
                 const upi = upiFor(p.to);
                 const payLink = upi ? `<a class="link-pay" target="_blank" rel="noopener" href="upi://pay?pa=${encodeURIComponent(upi)}&pn=${encodeURIComponent(p.to)}&am=${p.amount.toFixed(2)}&cu=INR">Pay via UPI</a>` : '';
                 return `<div class="dash-row">
                     <div><div style="font-weight:600;">${esc(p.from)} → ${esc(p.to)}</div>
-                    <div class="muted-note">${fmt(p.amount)}</div></div>
+                    <div class="muted-note">${fmt(p.amount)} · ${esc(p.group)}</div></div>
                     <div style="display:flex;gap:6px;align-items:center;">
                         ${payLink}
                         ${p.from === authName
-                            ? `<button class="btn-edit" onclick="recordSettlement('${encJs(p.from)}','${encJs(p.to)}',${p.amount},${idx})">Record paid</button>`
+                            ? `<button class="btn-edit" onclick="recordSettlement('${encJs(p.from)}','${encJs(p.to)}',${p.amount},'${encJs(p.group)}',this)">Record paid</button>`
                             : `<span class="muted-note">${esc(p.from)} records it when they pay</span>`}
                     </div></div>`;
             }).join('');
             openModal('settleModal');
         }
-        async function recordSettlement(from, to, amount, idx) {
+        async function recordSettlement(from, to, amount, group, btn) {
             if (from !== authName) { alert("Only " + from + " can record this payment."); return; }
-            if (!confirm(`Record that ${from} paid ${to} ${fmt(amount)}?`)) return;
+            if (!group) { alert("Select a group first so the settlement clears the right balance."); return; }
+            if (!confirm(`Record that ${from} paid ${to} ${fmt(amount)} in ${group}?`)) return;
+            if (btn && !setBusy(btn, true)) return;
             const stamp = Date.now();
             const record = {
                 id: stamp + Math.random(),
                 desc: 'Settlement', amount: Math.round(amount*100)/100,
                 payer: from, beneficiary: to,
-                category: 'Other', group: (currentGroup()==='All'?'General':currentGroup()),
+                category: 'Other', group: group,
                 type: 'settlement',
                 ts: new Date(stamp).toISOString(), date: new Date(stamp).toLocaleDateString()
             };
             try {
                 await api('add_expense', { records: [record] });
             } catch (e) {
+                if (btn) setBusy(btn, false);
                 if (e.message !== 'unauthorized') alert("Could not record settlement: " + e.message);
                 return;
             }
@@ -1821,15 +2008,13 @@
         // =====================================================================
         function renderAll() {
             // populate selects preserving current values
-            const me = currentMe(), payer = (document.getElementById('payerSelect')||{}).value;
+            const me = currentMe();
             const names = userNames();
             const ops = names.map(n => `<option value="${esc(n)}">${esc(n)}</option>`).join('');
 
             document.getElementById('currentUserSelect').innerHTML = authName ? `<option value="${esc(authName)}">${esc(authName)}</option>` : `<option value="">Not logged in</option>`;
-            document.getElementById('payerSelect').innerHTML = authName ? `<option value="${esc(authName)}">${esc(authName)}</option>` : `<option value="">Log in first</option>`;
 
             fillSelect('categorySelect', CATEGORIES, (document.getElementById('categorySelect')||{}).value || 'Food & Dining');
-            fillSelect('recPayer', authName ? [authName] : [], authName);
             document.getElementById('adminBtn').style.display = (authName === 'Somik Das') ? '' : 'none';
             fillSelect('recCategory', CATEGORIES, (document.getElementById('recCategory')||{}).value || 'Rent');
 
@@ -1844,6 +2029,8 @@
 
             // default date = today (only if empty)
             const dEl = document.getElementById('expenseDate'); if (dEl && !dEl.value) dEl.value = new Date().toISOString().slice(0,10);
+            const bEl = document.getElementById('billDate'); if (bEl && !bEl.value) bEl.value = new Date().toISOString().slice(0,10);
+            seedExpensePayer(); renderRecPayer();
 
             // people pickers: selected chips only; results appear while typing
             renderPeopleResults(); renderSelectedPeople();
@@ -2179,7 +2366,7 @@
         {sel:'#loginOverlay .modal-box', eyebrow:'Welcome', title:'Welcome to Splitwiser', body:'Log in with your name and PIN — or tap “New here? Join Splitwiser” to create your account in seconds. You only ever see transactions involving you.'},
         {sel:'#tab-add .card', tab:'add', eyebrow:'Step 1 · Add', title:'Add an expense', body:'Describe it, enter the total, search who is involved, and split equally, by exact amount, percent, or shares. Negative total? That logs a refund.'},
         {sel:'#nav-dash', tab:'dash', eyebrow:'Step 2 · Dashboard', title:'See who owes whom', body:'Your balances update automatically, with a spend snapshot for the week, month, and year.'},
-        {sel:'#tab-dash .card', tab:'dash', eyebrow:'Step 3 · Settle', title:'Settle up in one tap', body:'“Settle up” finds the fewest payments that clear everyone — with UPI pay links where available.'},
+        {sel:'#tab-dash .card', tab:'dash', eyebrow:'Step 3 · Settle', title:'Settle up in one tap', body:'“Settle up” finds the fewest payments involving you — with UPI pay links where available.'},
         {sel:'#nav-history', tab:'history', eyebrow:'Step 4 · History', title:'History & insights', body:'Search and filter every transaction, export a statement or CSV, and check category insights and budgets.'},
         {sel:null, eyebrow:'You are set', title:'That is everything', body:'Change your PIN anytime from the top card. Replay this tour whenever you like with the ? button. Happy splitting.'}
       ];
