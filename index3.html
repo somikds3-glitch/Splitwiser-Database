@@ -591,10 +591,11 @@
                 <div id="billItems" style="margin-top:10px;"></div>
                 <button onclick="addBillItem()" class="btn btn-sm" style="margin-top:6px;">+ Add item manually</button>
                 <div style="display:flex;gap:10px;margin-top:12px;">
+                    <div style="flex:1"><label class="field">Discount (₹)</label><input type="number" id="billDiscount" value="0" min="0" step="0.01" oninput="scheduleBillTotals()"></div>
                     <div style="flex:1"><label class="field">Tax (₹)</label><input type="number" id="billTax" value="0" min="0" step="0.01" oninput="scheduleBillTotals()"></div>
                     <div style="flex:1"><label class="field">Service (₹)</label><input type="number" id="billService" value="0" min="0" step="0.01" oninput="scheduleBillTotals()"></div>
                 </div>
-                <p class="muted-note">Tax + service are split proportionally to each person's item subtotal.</p>
+                <p class="muted-note">Discount, tax + service are split proportionally to each person's item subtotal.</p>
                 <div id="billTotals" style="margin-top:10px;"></div>
                 <button onclick="saveBillSplit()" id="billSaveBtn" class="btn btn-primary" style="margin-top:12px;">Save bill split</button>
             </div>
@@ -1269,8 +1270,8 @@
                 `<button type="button" class="people-result" onclick="${addCall(n)}"><span>${esc(n)}${n === authName ? ' (you)' : ''}</span></button>`
             ).join('');
         }
-        function personChipHTML(name, removeCall, locked) {
-            return `<div class="person-chip"><span class="chip-name">${esc(name)}${name === authName ? ' (you, payer)' : ''}</span>` +
+        function personChipHTML(name, removeCall, locked, prefix) {
+            return `<div class="person-chip"><span class="chip-name">${prefix ? esc(prefix) : ''}${esc(name)}${name === authName ? ' (you)' : ''}</span>` +
                 (locked ? '<span class="chip-locked">payer</span>'
                         : `<button type="button" class="chip-remove" aria-label="Remove ${esc(name)}" onclick="${removeCall(name)}">×</button>`) +
                 '</div>';
@@ -1547,6 +1548,7 @@
                 const b = out.bill || {};
                 billItems = (b.items||[]).map(it=>({ name:String(it.name||'Item'), qty:Number(it.qty)||1, price:Number(it.price)||0, people:new Set(authName?[authName]:[]) }));
                 if(b.restaurant) document.getElementById('billDesc').value = 'Bill split: ' + b.restaurant;
+                document.getElementById('billDiscount').value = Math.abs(Number(b.discount)||0);
                 document.getElementById('billTax').value = Number(b.tax)||0;
                 document.getElementById('billService').value = Number(b.service)||0;
                 st.textContent = billItems.length ? ('Found '+billItems.length+' items — check them, add who shared each.') : 'No items found — add them manually.';
@@ -1560,7 +1562,7 @@
         function renderBillPayer(){
             const box=document.getElementById('billPayerChip'); if(!box) return;
             const payer=effectiveBillPayer();
-            box.innerHTML=payer?personChipHTML(payer,()=>'clearBillPayer()',false):'';
+            box.innerHTML=payer?personChipHTML(payer,()=>'clearBillPayer()',false,'Paid by: '):'';
         }
         function renderBillPayerResults(){
             const input=document.getElementById('billPayerSearch'), box=document.getElementById('billPayerResults');
@@ -1605,7 +1607,7 @@
                   <input type="number" value="${it.price}" min="0" step="0.01" oninput="billItemField(${i},'price',this.value)" style="flex:1;" aria-label="Price">
                   <button class="btn-delete" onclick="deleteBillItem(${i})">Delete</button>
                 </div>
-                <div class="muted-note" style="margin:4px 0 6px;">Qty × price = line total. Search and add who shared this item:</div>
+                <div style="margin:8px 0 6px;font-weight:700;">Shared by</div><div class="muted-note" style="margin:0 0 6px;">Search and add who shared this item. Qty × price = line total.</div>
                 <div class="people-picker">
                   <input type="search" id="billSearch-${i}" class="people-search" placeholder="Search name…" autocomplete="off" autocapitalize="words" oninput="rafOnce('billResults-${i}',()=>renderBillResults(${i}))">
                   <div id="billResults-${i}" class="people-results"></div>
@@ -1622,18 +1624,21 @@
                 const share=line/people.length;
                 people.forEach(p=>sub[p]=(sub[p]||0)+share);
             });
-            const extra=(parseFloat(document.getElementById('billTax').value)||0)+(parseFloat(document.getElementById('billService').value)||0);
+            const discount=Math.abs(parseFloat(document.getElementById('billDiscount').value)||0);
+            const tax=parseFloat(document.getElementById('billTax').value)||0;
+            const service=parseFloat(document.getElementById('billService').value)||0;
+            const extra=tax+service-discount;
             const totals={};
             Object.keys(sub).forEach(p=>{ totals[p]=sub[p]+(itemsTotal>0?extra*(sub[p]/itemsTotal):0); });
-            return {sub,totals,itemsTotal,extra,grand:itemsTotal+extra};
+            return {sub,totals,itemsTotal,discount,tax,service,extra,grand:itemsTotal-discount+tax+service};
         }
         function renderBillTotals(){
             const box=document.getElementById('billTotals'); if(!box) return;
             if(!billItems.length){ box.innerHTML=''; return; }
-            const {totals,itemsTotal,extra,grand}=billPersonTotals();
+            const {totals,itemsTotal,discount,tax,service,grand}=billPersonTotals();
             const rows=Object.keys(totals).sort((a,b)=>totals[b]-totals[a])
               .map(p=>`<div class="dash-row"><span>${esc(p)}${p===authName?' (you)':''}</span><span style="font-weight:700;">${fmt(totals[p])}</span></div>`).join('');
-            box.innerHTML=`<div class="muted-note">Paid by <b>${esc(effectiveBillPayer())}</b> · Items ${fmt(itemsTotal)} + tax/service ${fmt(extra)} = <b>${fmt(grand)}</b></div>${rows}`;
+            box.innerHTML=`<div class="muted-note">Paid by <b>${esc(effectiveBillPayer())}</b> · Items ${fmt(itemsTotal)}${discount>0?' − discount '+fmt(discount):''} + tax/service ${fmt(tax+service)} = <b>${fmt(grand)}</b></div>${rows}`;
         }
         async function saveBillSplit(){
             if(!authName){ alert('Log in first.'); return; }
@@ -1657,7 +1662,7 @@
                 alert('Bill split saved: '+fmt(grand)+' across '+records.length+' people.');
                 billItems=[]; billImage=null; billPayer='';
                 document.getElementById('billPhoto').value=''; document.getElementById('billPreview').style.display='none';
-                document.getElementById('billDesc').value=''; document.getElementById('billTax').value=0; document.getElementById('billService').value=0;
+                document.getElementById('billDesc').value=''; document.getElementById('billDiscount').value=0; document.getElementById('billTax').value=0; document.getElementById('billService').value=0;
                 document.getElementById('billStatus').textContent='';
                 renderBillItems(); refreshData(false);
             }catch(e){ if(e.message!=='unauthorized') alert('Could not save bill split: '+e.message); }
