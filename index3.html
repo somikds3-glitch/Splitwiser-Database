@@ -456,7 +456,10 @@
             <div style="font-size:1.3rem;font-weight:800;margin-bottom:6px;">🔐 Splitwiser login</div>
             <p class="muted-note" style="margin-bottom:14px;">You only ever see transactions involving you.</p>
             <label class="field">Your name</label>
-            <select id="loginName" onchange="onLoginNameChange()"><option>Loading...</option></select>
+            <input type="hidden" id="loginName" value="">
+            <div id="loginSelected" class="selected-people" style="margin-top:0;"></div>
+            <input type="search" id="loginNameSearch" class="people-search" placeholder="Search your name…" autocomplete="off" autocapitalize="words" oninput="rafOnce('loginNameResults',renderLoginResults)">
+            <div id="loginNameResults" class="people-results"></div>
             <div id="loginPinWrap">
                 <label class="field" id="loginPinLabel">PIN</label>
                 <input type="password" id="loginPin" inputmode="numeric" autocomplete="current-password" placeholder="4-8 digit PIN" maxlength="8">
@@ -817,14 +820,49 @@
             try {
                 const out = await api('list_users');
                 loginUsers = out.users || [];
-                const sel = document.getElementById('loginName');
-                sel.innerHTML = loginUsers.map(u => `<option value="${esc(u.name)}">${esc(u.name)}</option>`).join('');
-                if (authName && loginUsers.some(u => u.name === authName)) sel.value = authName;
-                onLoginNameChange();
+                const keep = document.getElementById('loginName').value;
+                const preselect = (keep && loginUsers.some(u => u.name === keep)) ? keep
+                    : (authName && loginUsers.some(u => u.name === authName)) ? authName : '';
+                setLoginName(preselect, false);
+                renderLoginResults();
             } catch (e) {
                 err.textContent = 'Could not load the user list. Check your connection and reload.';
                 err.style.display = 'block';
             }
+        }
+        function renderLoginSelected() {
+            const name = document.getElementById('loginName').value;
+            const box = document.getElementById('loginSelected');
+            if (!box) return;
+            box.innerHTML = name
+                ? `<div class="person-chip"><span class="chip-name">${esc(name)}</span>` +
+                  `<button type="button" class="chip-remove" aria-label="Clear ${esc(name)}" onclick="clearLoginName()">×</button></div>`
+                : '';
+            const search = document.getElementById('loginNameSearch');
+            if (search) search.style.display = name ? 'none' : '';
+        }
+        function renderLoginResults() {
+            const input = document.getElementById('loginNameSearch');
+            const box = document.getElementById('loginNameResults');
+            if (!input || !box) return;
+            box.innerHTML = peopleResultsHTML(input.value,
+                fuzzyPeople(input.value, null, loginUsers.map(u => u.name)),
+                n => `setLoginName('${encJs(n)}', true)`);
+        }
+        function setLoginName(name, focusPin) {
+            document.getElementById('loginName').value = name || '';
+            const input = document.getElementById('loginNameSearch');
+            if (input) input.value = '';
+            const box = document.getElementById('loginNameResults');
+            if (box) box.innerHTML = '';
+            renderLoginSelected();
+            onLoginNameChange();
+            if (name && focusPin) document.getElementById('loginPin').focus();
+        }
+        function clearLoginName() {
+            setLoginName('', false);
+            const input = document.getElementById('loginNameSearch');
+            if (input) input.focus();
         }
         function onLoginNameChange() {
             const name = document.getElementById('loginName').value;
@@ -839,6 +877,7 @@
             const pin = document.getElementById('loginPin').value.trim();
             const err = document.getElementById('loginError');
             const showErr = (m) => { err.textContent = m; err.style.display = 'block'; };
+            if (!name) { showErr('Search and select your name first.'); document.getElementById('loginNameSearch').focus(); return; }
             if (!/^[0-9]{4,8}$/.test(pin)) { showErr('PIN must be 4-8 digits.'); return; }
             const u = loginUsers.find(x => x.name === name);
             const isNew = u && !u.hasPin;
@@ -1207,11 +1246,11 @@
         // Case-insensitive fuzzy match: substring first, then subsequence
         // (e.g. "man" and "mtn" both find "Manthan Sutaria").
         // =====================================================================
-        function fuzzyPeople(query, exclude) {
+        function fuzzyPeople(query, exclude, names) {
             const q = String(query || '').trim().toLowerCase();
             if (!q) return [];
             const scored = [];
-            userNames().forEach(n => {
+            (names || userNames()).forEach(n => {
                 if (exclude && exclude.has(n)) return;
                 const name = n.toLowerCase();
                 const idx = name.indexOf(q);
