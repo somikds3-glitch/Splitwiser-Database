@@ -419,12 +419,12 @@
             <input type="hidden" id="editId">
             <label class="field">Description</label>
             <input type="text" id="editDesc">
-            <label class="field">Amount (₹)</label>
+            <label class="field">Total paid (₹)</label>
             <input type="number" id="editAmount">
             <label class="field">Category</label>
             <select id="editCategory"></select>
             <div style="display:flex;gap:10px;">
-                <div style="flex:1"><label class="field">Paid by</label><select id="editPayer" disabled></select></div>
+                <div style="flex:1"><label class="field">Paid by (you)</label><select id="editPayer" disabled></select></div>
                 <div style="flex:1"><label class="field">For</label><select id="editBeneficiary"></select></div>
             </div>
             <button onclick="saveEdit()" class="btn btn-primary" style="margin-top:10px;">Save changes</button>
@@ -610,7 +610,7 @@
 
             <div class="card">
                 <div class="card-header">🔁 Recurring expenses <span class="pill">this device</span></div>
-                <p class="muted-note" style="margin-bottom:12px;">Rent, subscriptions, monthly bills. These auto-post once each month when the app is opened on this device.</p>
+                <p class="muted-note" style="margin-bottom:12px;">Rent, subscriptions, monthly bills. You pay the total; it is split only among the people you tick below — nobody else is added. These auto-post once each month when the app is opened on this device.</p>
                 <input type="text" id="recDesc" placeholder="e.g. Flat rent">
                 <div style="display:flex; gap:10px;">
                     <div style="flex:1"><label class="field">Amount (₹)</label><input type="number" id="recAmount" placeholder="0.00"></div>
@@ -620,8 +620,9 @@
                     <div style="flex:1"><label class="field">Paid by</label><select id="recPayer" disabled></select></div>
                     <div style="flex:1"><label class="field">Category</label><select id="recCategory"></select></div>
                 </div>
-                <label class="field">Split equally between (comma-separated names, blank = everyone)</label>
-                <input type="text" id="recPeople" placeholder="Leave blank for everyone">
+                <label class="field">Split among (tick exactly who shares this) — collect from ticked people</label>
+                <div id="recPeople" style="display:flex; flex-direction:column; gap:6px; margin:6px 0 10px;"></div>
+                <p class="muted-note" style="margin-bottom:10px;">Total is split equally among you + ticked people. Unticked registry members get no transaction.</p>
                 <button onclick="addRecurring()" class="btn btn-sm" style="margin-top:4px;">Add recurring</button>
                 <div id="recList" style="margin-top:14px;"></div>
             </div>
@@ -1433,20 +1434,36 @@
         function recKey() { return 'sw_recurring'; }
         function getRecurring() { try { return JSON.parse(localStorage.getItem(recKey()) || '[]'); } catch(e){ return []; } }
         function setRecurring(list) { try { localStorage.setItem(recKey(), JSON.stringify(list)); } catch(e){} }
+        function recPeopleSuspect(r) {
+            // Legacy items saved with people = whole registry must never auto-post.
+            return !Array.isArray(r.people) || !r.people.length ||
+                   (userNames().length > 0 && r.people.length >= userNames().length);
+        }
+        function renderRecPeople() {
+            const box = document.getElementById('recPeople'); if (!box) return;
+            const checked = new Set(Array.from(box.querySelectorAll('.recPersonCheck:checked')).map(c => c.value));
+            box.innerHTML = userNames().map(n => {
+                const isPayer = n === authName;
+                const on = isPayer || checked.has(n);
+                return `<label style="display:flex; align-items:center; gap:8px; font-weight:${isPayer?700:400};">
+                    <input type="checkbox" class="recPersonCheck" value="${esc(n)}" ${on?'checked':''} ${isPayer?'disabled':''}>
+                    <span>${esc(n)}${isPayer?' (you, payer)':''}</span></label>`;
+            }).join('') || '<div class="muted-note">Log in to see people.</div>';
+        }
         function addRecurring() {
             const desc = document.getElementById('recDesc').value.trim();
             const amount = parseFloat(document.getElementById('recAmount').value);
             const day = Math.min(28, Math.max(1, parseInt(document.getElementById('recDay').value||'1',10)));
             const payer = authName;
             const category = document.getElementById('recCategory').value;
-            const peopleRaw = document.getElementById('recPeople').value.trim();
-            if (!desc || !amount || !payer) { alert("Please fill description, amount and payer."); return; }
-            if (!peopleRaw) { alert("Please list the people in this recurring split — registry members are not added automatically."); return; }
-            const people = peopleRaw.split(',').map(s=>s.trim()).filter(Boolean);
+            if (!desc || !amount || !payer) { alert("Please fill description, total paid and payer."); return; }
+            const others = Array.from(document.querySelectorAll('.recPersonCheck:checked')).map(c => c.value).filter(n => n !== payer);
+            if (!others.length) { alert("Tick at least one other person who shares this — registry members are never added automatically."); return; }
+            const people = [payer, ...others];
             const list = getRecurring();
             list.push({ id: Date.now(), desc, amount, day, payer, category, people, lastPosted: null });
             setRecurring(list);
-            document.getElementById('recDesc').value=''; document.getElementById('recAmount').value=''; document.getElementById('recPeople').value='';
+            document.getElementById('recDesc').value=''; document.getElementById('recAmount').value=''; document.querySelectorAll('.recPersonCheck').forEach(c => { c.checked = (c.value === payer); });
             renderRecurring();
             processRecurring(); // post immediately if due this month
         }
@@ -1466,8 +1483,9 @@
                     if (r.payer !== authName) continue;   // only auto-post my own
                     if (r.lastPosted === mk) continue;
                     if (now.getDate() < r.day) continue;
+                    if (recPeopleSuspect(r)) continue; // empty or whole-registry: never expand, never auto-post
                     const valid = r.people.filter(p => userNames().includes(p));
-                    if (!valid.length) continue;
+                    if (valid.length < 2 || !valid.includes(authName)) continue;
                     const ts = new Date(now.getFullYear(), now.getMonth(), r.day, 12).toISOString();
                     const records = buildExpenseRecords({
                         desc: r.desc + ' (auto)', total: r.amount, payer: authName,
@@ -1490,7 +1508,9 @@
             box.innerHTML = list.map(r => `
                 <div class="dash-row">
                     <div><div style="font-weight:600;">${esc(r.desc)}</div>
-                    <div class="muted-note">${fmt0(r.amount)} • day ${r.day} • ${esc(r.payer)} • ${esc(r.category||'Other')}</div></div>
+                    <div class="muted-note">${fmt0(r.amount)} total • day ${r.day} • paid by ${esc(r.payer)} • ${esc(r.category||'Other')}</div>
+                    <div class="muted-note">Split among: ${esc((r.people||[]).join(', ') || '—')}</div>
+                    ${recPeopleSuspect(r) ? '<div class="muted-note" style="color:#b91c1c; font-weight:700;">⚠ check people — this will not auto-post. Delete and re-add, ticking exactly who shares it.</div>' : ''}</div>
                     <button class="btn-delete" onclick="deleteRecurring(${r.id})">Remove</button>
                 </div>`).join('');
         }
@@ -1581,6 +1601,7 @@
                 </div>`;
             }).join('');
 
+            renderRecPeople();
             renderRecurring();
             // refresh whichever tab is visible
             renderDashboard(); renderSnapshot();
