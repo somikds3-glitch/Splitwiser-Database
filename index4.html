@@ -605,7 +605,7 @@
             <div class="card" id="billScanCard">
                 <div class="card-header">🧾 Scan bill — split by item</div>
                 <p class="muted-note" style="margin-bottom:12px;">Photograph the bill, check the line items, then tick exactly who shared each item. Each item is split only among its ticked people — nobody else is added. You are the payer.</p>
-                <input type="file" id="billPhoto" accept="image/*" capture="environment" onchange="onBillPhoto(this)">
+                <input type="file" id="billPhoto" accept="image/*" onchange="onBillPhoto(this)">
                 <img id="billPreview" alt="Bill preview" style="display:none;width:100%;border-radius:14px;margin:8px 0;">
                 <button onclick="scanBill()" id="billScanBtn" class="btn btn-sm" style="margin-top:4px;">Scan bill</button>
                 <span id="billStatus" class="muted-note" style="margin-left:8px;"></span>
