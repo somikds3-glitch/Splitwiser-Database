@@ -1440,7 +1440,8 @@
             const category = document.getElementById('recCategory').value;
             const peopleRaw = document.getElementById('recPeople').value.trim();
             if (!desc || !amount || !payer) { alert("Please fill description, amount and payer."); return; }
-            const people = peopleRaw ? peopleRaw.split(',').map(s=>s.trim()).filter(Boolean) : userNames();
+            if (!peopleRaw) { alert("Please list the people in this recurring split — registry members are not added automatically."); return; }
+            const people = peopleRaw.split(',').map(s=>s.trim()).filter(Boolean);
             const list = getRecurring();
             list.push({ id: Date.now(), desc, amount, day, payer, category, people, lastPosted: null });
             setRecurring(list);
