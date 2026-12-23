@@ -790,7 +790,7 @@
                 showLogin('Your session expired. Please log in again.');
                 throw new Error('unauthorized');
             }
-            if (out.error) { const err = new Error(out.error); err.data = out; throw err; }
+            if (out.error) { const err = new Error(out.error + (out.message ? ': ' + out.message : '')); err.data = out; throw err; }
             return out;
         }
         function clearSession() {
