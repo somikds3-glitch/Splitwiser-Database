@@ -96,7 +96,22 @@
         }
         
         input[type=checkbox]{width:22px;height:22px;min-width:22px;padding:0;margin:0;appearance:auto;-webkit-appearance:checkbox;accent-color:#0071e3;cursor:pointer}
-        .custom-input{width:96px;margin:0;padding:8px 10px;font-size:16px;text-align:right;margin-left:auto;display:none}
+        .custom-input{width:96px;margin:0;padding:8px 10px;font-size:16px;text-align:right;margin-left:auto}
+        /* People search picker (never lists the whole registry) */
+        .people-picker{position:relative}
+        .people-search{font-size:16px;margin-bottom:0}
+        .people-results{display:flex;flex-direction:column;gap:2px;margin-top:6px}
+        .people-results:empty{margin-top:0}
+        .people-result{display:flex;align-items:center;gap:8px;width:100%;text-align:left;padding:11px 14px;border:1px solid var(--hairline,#e8e8ed);border-radius:12px;background:#fff;color:var(--text);font-size:16px;font-family:inherit;cursor:pointer}
+        .people-result:active{background:rgba(0,113,227,.08)}
+        .people-none{padding:11px 14px;border:1px solid var(--hairline,#e8e8ed);border-radius:12px;background:#f5f5f7;color:var(--muted);font-size:15px}
+        .selected-people{display:flex;flex-direction:column;gap:6px;margin-top:8px}
+        .selected-people:empty{margin-top:0}
+        .person-chip{display:flex;align-items:center;gap:8px;padding:8px 8px 8px 14px;border:1px solid rgba(0,113,227,.25);border-radius:12px;background:rgba(0,113,227,.06);font-size:16px}
+        .person-chip .chip-name{font-weight:600}
+        .chip-remove{margin-left:auto;flex:0 0 auto;width:32px;height:32px;border:none;border-radius:50%;background:#e8e8ed;color:var(--muted);font-size:16px;line-height:1;cursor:pointer;font-family:inherit}
+        .chip-remove:active{background:#d2d2d7}
+        .chip-locked{margin-left:auto;font-size:13px;color:var(--muted);padding-right:6px}
 
         /* ---------- Buttons: Apple pill ---------- */
         .btn{
@@ -594,8 +609,11 @@
                 </div>
 
                 <label class="field">Who is involved?</label>
-                <div class="dropdown-trigger" onclick="toggleDropdown()" id="dropdownLabel">Select people... <span>▼</span></div>
-                <div id="dropdownContent" class="dropdown-content"></div>
+                <div class="people-picker">
+                    <input type="search" id="peopleSearch" class="people-search" placeholder="Search name…" autocomplete="off" autocapitalize="words" oninput="renderPeopleResults()">
+                    <div id="peopleResults" class="people-results"></div>
+                    <div id="selectedPeople" class="selected-people"></div>
+                </div>
 
                 <div id="mathBar" class="validation-bar"></div>
                 <button onclick="addExpense()" id="saveBtn" class="btn btn-primary" style="margin-top: 15px;">Add expense</button>
@@ -605,7 +623,7 @@
 
             <div class="card" id="billScanCard">
                 <div class="card-header">🧾 Scan bill — split by item</div>
-                <p class="muted-note" style="margin-bottom:12px;">Photograph the bill, check the line items, then tick exactly who shared each item. Each item is split only among its ticked people — nobody else is added. You are the payer.</p>
+                <p class="muted-note" style="margin-bottom:12px;">Photograph the bill, check the line items, then search and add exactly who shared each item. Each item is split only among its added people — nobody else is added. You are the payer.</p>
                 <input type="file" id="billPhoto" accept="image/*" onchange="onBillPhoto(this)">
                 <img id="billPreview" alt="Bill preview" style="display:none;width:100%;border-radius:14px;margin:8px 0;">
                 <button onclick="scanBill()" id="billScanBtn" class="btn btn-sm" style="margin-top:4px;">Scan bill</button>
@@ -633,7 +651,7 @@
 
             <div class="card">
                 <div class="card-header">🔁 Recurring expenses <span class="pill">this device</span></div>
-                <p class="muted-note" style="margin-bottom:12px;">Rent, subscriptions, monthly bills. You pay the total; it is split only among the people you tick below — nobody else is added. These auto-post once each month when the app is opened on this device.</p>
+                <p class="muted-note" style="margin-bottom:12px;">Rent, subscriptions, monthly bills. You pay the total; it is split only among the people you add below — nobody else is added. These auto-post once each month when the app is opened on this device.</p>
                 <input type="text" id="recDesc" placeholder="e.g. Flat rent">
                 <div style="display:flex; gap:10px;">
                     <div style="flex:1"><label class="field">Amount (₹)</label><input type="number" id="recAmount" placeholder="0.00"></div>
@@ -643,9 +661,13 @@
                     <div style="flex:1"><label class="field">Paid by</label><select id="recPayer" disabled></select></div>
                     <div style="flex:1"><label class="field">Category</label><select id="recCategory"></select></div>
                 </div>
-                <label class="field">Split among (tick exactly who shares this) — collect from ticked people</label>
-                <div id="recPeople" style="display:flex; flex-direction:column; gap:6px; margin:6px 0 10px;"></div>
-                <p class="muted-note" style="margin-bottom:10px;">Total is split equally among you + ticked people. Unticked registry members get no transaction.</p>
+                <label class="field">Split among (search and add exactly who shares this) — collect from added people</label>
+                <div class="people-picker">
+                    <input type="search" id="recSearch" class="people-search" placeholder="Search name…" autocomplete="off" autocapitalize="words" oninput="renderRecResults()">
+                    <div id="recResults" class="people-results"></div>
+                    <div id="recPeople" class="selected-people" style="margin-bottom:10px;"></div>
+                </div>
+                <p class="muted-note" style="margin-bottom:10px;">Total is split equally among you + added people. Everyone else in the registry gets no transaction.</p>
                 <button onclick="addRecurring()" class="btn btn-sm" style="margin-top:4px;">Add recurring</button>
                 <div id="recList" style="margin-top:14px;"></div>
             </div>
@@ -765,6 +787,8 @@
         let expenses = [];
         let splitMode = 'equal';
         let selectedUsers = new Set();
+        let customValues = {};   // split-mode inputs, preserved across chip re-renders
+        let recSelected = new Set();  // recurring: added people other than the payer
         let isSaving = false;
         let lastDeleted = null;     // for undo
         let snackTimer = null;
@@ -1214,25 +1238,72 @@
         function currentGroup() { const g=document.getElementById('groupSelect'); return g ? g.value : 'All'; }
         function currentMe() { return authName || ''; }
 
-        function toggleDropdown() { document.getElementById('dropdownContent').classList.toggle('open'); }
+        // =====================================================================
+        // PEOPLE SEARCH PICKER — search-as-you-type, never lists everyone.
+        // Case-insensitive fuzzy match: substring first, then subsequence
+        // (e.g. "man" and "mtn" both find "Manthan Sutaria").
+        // =====================================================================
+        function fuzzyPeople(query, exclude) {
+            const q = String(query || '').trim().toLowerCase();
+            if (!q) return [];
+            const scored = [];
+            userNames().forEach(n => {
+                if (exclude && exclude.has(n)) return;
+                const name = n.toLowerCase();
+                const idx = name.indexOf(q);
+                if (idx >= 0) { scored.push({ n, rank: idx === 0 ? 0 : 1, idx }); return; }
+                let qi = 0;
+                for (let i = 0; i < name.length && qi < q.length; i++) if (name[i] === q[qi]) qi++;
+                if (qi === q.length) scored.push({ n, rank: 2, idx: name.length });
+            });
+            scored.sort((a, b) => a.rank - b.rank || a.idx - b.idx || a.n.localeCompare(b.n));
+            return scored.slice(0, 8).map(x => x.n);
+        }
+        function peopleResultsHTML(query, matches, addCall) {
+            if (!String(query || '').trim()) return '';
+            if (!matches.length) return '<div class="people-none">No items found</div>';
+            return matches.map(n =>
+                `<button type="button" class="people-result" onclick="${addCall(n)}"><span>${esc(n)}${n === authName ? ' (you)' : ''}</span></button>`
+            ).join('');
+        }
+        function personChipHTML(name, removeCall, locked) {
+            return `<div class="person-chip"><span class="chip-name">${esc(name)}${name === authName ? ' (you, payer)' : ''}</span>` +
+                (locked ? '<span class="chip-locked">payer</span>'
+                        : `<button type="button" class="chip-remove" aria-label="Remove ${esc(name)}" onclick="${removeCall(name)}">×</button>`) +
+                '</div>';
+        }
 
         // =====================================================================
         // UI: expense form interactions
         // =====================================================================
-        function toggleUserSelection(name, el) {
-            if (selectedUsers.has(name)) {
-                selectedUsers.delete(name);
-                el.classList.remove('selected');
-                el.querySelector('.custom-input').style.display = 'none';
-                el.querySelector('.check-icon').innerText = '⬜';
-            } else {
-                selectedUsers.add(name);
-                el.classList.add('selected');
-                if (splitMode !== 'equal') el.querySelector('.custom-input').style.display = 'block';
-                el.querySelector('.check-icon').innerText = '✅';
-            }
-            document.getElementById('dropdownLabel').innerHTML = `Selected (${selectedUsers.size}) <span>▼</span>`;
-            validateMath();
+        function renderPeopleResults() {
+            const input = document.getElementById('peopleSearch');
+            const box = document.getElementById('peopleResults');
+            if (!input || !box) return;
+            box.innerHTML = peopleResultsHTML(input.value, fuzzyPeople(input.value, selectedUsers),
+                n => `addSelectedUser('${encJs(n)}')`);
+        }
+        function renderSelectedPeople() {
+            const box = document.getElementById('selectedPeople');
+            if (!box) return;
+            box.innerHTML = Array.from(selectedUsers).map(n => {
+                const safe = n.replace(/\s+/g, '-');
+                const custom = splitMode === 'equal' ? '' :
+                    `<input type="number" class="custom-input" id="inp-${safe}" placeholder="${splitMode === 'amount' ? '₹' : (splitMode === 'percent' ? '%' : 'shares')}" value="${esc(customValues[n] == null ? '' : customValues[n])}" oninput="customValues['${encJs(n)}']=this.value;validateMath()">`;
+                return `<div class="person-chip"><span class="chip-name">${esc(n)}${n === authName ? ' (you)' : ''}</span>${custom}` +
+                    `<button type="button" class="chip-remove" ${splitMode === 'equal' ? 'style="margin-left:auto;"' : ''} aria-label="Remove ${esc(n)}" onclick="removeSelectedUser('${encJs(n)}')">×</button></div>`;
+            }).join('');
+        }
+        function addSelectedUser(name) {
+            selectedUsers.add(name);
+            const input = document.getElementById('peopleSearch');
+            if (input) { input.value = ''; input.focus(); }
+            renderPeopleResults(); renderSelectedPeople(); validateMath();
+        }
+        function removeSelectedUser(name) {
+            selectedUsers.delete(name);
+            delete customValues[name];
+            renderPeopleResults(); renderSelectedPeople(); validateMath();
         }
 
         function setMode(mode) {
@@ -1240,15 +1311,7 @@
             document.querySelectorAll('.split-tools .tool-chip').forEach(c => c.classList.remove('active'));
             ({equal:'modeEqual',amount:'modeAmt',percent:'modePct',shares:'modeShares'})[mode] &&
                 document.getElementById(({equal:'modeEqual',amount:'modeAmt',percent:'modePct',shares:'modeShares'})[mode]).classList.add('active');
-            document.querySelectorAll('#dropdownContent .user-option').forEach(row => {
-                const input = row.querySelector('.custom-input');
-                const isSelected = row.classList.contains('selected');
-                if (mode === 'equal') input.style.display = 'none';
-                else {
-                    input.style.display = isSelected ? 'block' : 'none';
-                    input.placeholder = mode === 'amount' ? '₹' : (mode === 'percent' ? '%' : 'shares');
-                }
-            });
+            renderSelectedPeople();
             validateMath();
         }
 
@@ -1257,7 +1320,7 @@
             selectedUsers.forEach(u => {
                 const safe = u.replace(/\s+/g, '-');
                 const el = document.getElementById(`inp-${safe}`);
-                custom[u] = el ? parseFloat(el.value) : NaN;
+                custom[u] = el ? parseFloat(el.value) : parseFloat(customValues[u]);
             });
             return custom;
         }
@@ -1346,8 +1409,9 @@
             document.getElementById('totalAmount').value = '';
             document.getElementById('installments').value = '1';
             selectedUsers.clear();
-            document.getElementById('dropdownContent').classList.remove('open');
-            document.getElementById('dropdownLabel').innerHTML = `Select people... <span>▼</span>`;
+            customValues = {};
+            document.getElementById('peopleSearch').value = '';
+            renderPeopleResults(); renderSelectedPeople();
             document.getElementById('mathBar').style.display = 'none';
 
             await refreshData(false);
@@ -1481,7 +1545,7 @@
                 if(b.restaurant) document.getElementById('billDesc').value = 'Bill split: ' + b.restaurant;
                 document.getElementById('billTax').value = Number(b.tax)||0;
                 document.getElementById('billService').value = Number(b.service)||0;
-                st.textContent = billItems.length ? ('Found '+billItems.length+' items — check them, tick who shared each.') : 'No items found — add them manually.';
+                st.textContent = billItems.length ? ('Found '+billItems.length+' items — check them, add who shared each.') : 'No items found — add them manually.';
                 renderBillItems();
             }catch(e){
                 st.textContent='';
@@ -1491,7 +1555,17 @@
         function addBillItem(){ billItems.push({name:'',qty:1,price:0,people:new Set(authName?[authName]:[])}); renderBillItems(); }
         function deleteBillItem(i){ billItems.splice(i,1); renderBillItems(); }
         function billItemField(i,field,val){ billItems[i][field] = (field==='name') ? val : (parseFloat(val)||0); renderBillTotals(); }
-        function toggleBillPerson(i,name,on){ if(on) billItems[i].people.add(name); else billItems[i].people.delete(name); renderBillTotals(); }
+        function renderBillResults(i){
+            const input=document.getElementById('billSearch-'+i), box=document.getElementById('billResults-'+i);
+            if(!input||!box||!billItems[i]) return;
+            box.innerHTML=peopleResultsHTML(input.value, fuzzyPeople(input.value, billItems[i].people),
+                n=>`addBillPerson(${i},'${encJs(n)}')`);
+        }
+        function addBillPerson(i,name){
+            billItems[i].people.add(name); renderBillItems();
+            const input=document.getElementById('billSearch-'+i); if(input) input.focus();
+        }
+        function removeBillPerson(i,name){ billItems[i].people.delete(name); renderBillItems(); }
         function renderBillItems(){
             const box=document.getElementById('billItems'); if(!box) return;
             if(!billItems.length){ box.innerHTML='<div class="muted-note">No items yet — scan a bill or add items manually.</div>'; renderBillTotals(); return; }
@@ -1503,11 +1577,11 @@
                   <input type="number" value="${it.price}" min="0" step="0.01" oninput="billItemField(${i},'price',this.value)" style="flex:1;" aria-label="Price">
                   <button class="btn-delete" onclick="deleteBillItem(${i})">Delete</button>
                 </div>
-                <div class="muted-note" style="margin:4px 0 6px;">Qty × price = line total. Tick who shared this item:</div>
-                <div style="display:flex;flex-direction:column;gap:6px;">
-                  ${userNames().map(n=>`<label style="display:flex;align-items:center;gap:8px;${n===authName?'font-weight:700;':''}">
-                    <input type="checkbox" ${it.people.has(n)?'checked':''} onchange="toggleBillPerson(${i},'${esc(n).replace(/'/g,"\\'")}',this.checked)">
-                    <span>${esc(n)}${n===authName?' (you, payer)':''}</span></label>`).join('')}
+                <div class="muted-note" style="margin:4px 0 6px;">Qty × price = line total. Search and add who shared this item:</div>
+                <div class="people-picker">
+                  <input type="search" id="billSearch-${i}" class="people-search" placeholder="Search name…" autocomplete="off" autocapitalize="words" oninput="renderBillResults(${i})">
+                  <div id="billResults-${i}" class="people-results"></div>
+                  <div class="selected-people">${Array.from(it.people).map(n=>personChipHTML(n, x=>`removeBillPerson(${i},'${encJs(x)}')`, false)).join('')}</div>
                 </div>
               </div>`).join('');
             renderBillTotals();
@@ -1537,7 +1611,7 @@
             if(!authName){ alert('Log in first.'); return; }
             if(!billItems.length){ alert('Add at least one item.'); return; }
             for(const it of billItems){
-                if(!it.people.size){ alert('Tick at least one person for "'+(it.name||'an item')+'".'); return; }
+                if(!it.people.size){ alert('Add at least one person for "'+(it.name||'an item')+'".'); return; }
                 if(!(Number(it.price)>0)){ alert('Enter a price for "'+(it.name||'an item')+'".'); return; }
             }
             const {totals,grand}=billPersonTotals();
@@ -1572,17 +1646,29 @@
             return !Array.isArray(r.people) || !r.people.length ||
                    (userNames().length > 0 && r.people.length >= userNames().length);
         }
+        function renderRecResults() {
+            const input = document.getElementById('recSearch');
+            const box = document.getElementById('recResults');
+            if (!input || !box) return;
+            const exclude = new Set(recSelected); if (authName) exclude.add(authName);
+            box.innerHTML = peopleResultsHTML(input.value, fuzzyPeople(input.value, exclude),
+                n => `addRecPerson('${encJs(n)}')`);
+        }
         function renderRecPeople() {
             const box = document.getElementById('recPeople'); if (!box) return;
-            const checked = new Set(Array.from(box.querySelectorAll('.recPersonCheck:checked')).map(c => c.value));
-            box.innerHTML = userNames().map(n => {
-                const isPayer = n === authName;
-                const on = isPayer || checked.has(n);
-                return `<label style="display:flex; align-items:center; gap:8px; font-weight:${isPayer?700:400};">
-                    <input type="checkbox" class="recPersonCheck" value="${esc(n)}" ${on?'checked':''} ${isPayer?'disabled':''}>
-                    <span>${esc(n)}${isPayer?' (you, payer)':''}</span></label>`;
-            }).join('') || '<div class="muted-note">Log in to see people.</div>';
+            const names = userNames();
+            Array.from(recSelected).forEach(n => { if (n === authName || !names.includes(n)) recSelected.delete(n); });
+            box.innerHTML = (authName ? personChipHTML(authName, null, true) : '') +
+                Array.from(recSelected).map(n => personChipHTML(n, x => `removeRecPerson('${encJs(x)}')`, false)).join('');
+            renderRecResults();
         }
+        function addRecPerson(name) {
+            recSelected.add(name);
+            const input = document.getElementById('recSearch');
+            if (input) { input.value = ''; input.focus(); }
+            renderRecPeople();
+        }
+        function removeRecPerson(name) { recSelected.delete(name); renderRecPeople(); }
         function addRecurring() {
             const desc = document.getElementById('recDesc').value.trim();
             const amount = parseFloat(document.getElementById('recAmount').value);
@@ -1590,13 +1676,14 @@
             const payer = authName;
             const category = document.getElementById('recCategory').value;
             if (!desc || !amount || !payer) { alert("Please fill description, total paid and payer."); return; }
-            const others = Array.from(document.querySelectorAll('.recPersonCheck:checked')).map(c => c.value).filter(n => n !== payer);
-            if (!others.length) { alert("Tick at least one other person who shares this — registry members are never added automatically."); return; }
+            const others = Array.from(recSelected).filter(n => n !== payer);
+            if (!others.length) { alert("Add at least one other person who shares this — registry members are never added automatically."); return; }
             const people = [payer, ...others];
             const list = getRecurring();
             list.push({ id: Date.now(), desc, amount, day, payer, category, people, lastPosted: null });
             setRecurring(list);
-            document.getElementById('recDesc').value=''; document.getElementById('recAmount').value=''; document.querySelectorAll('.recPersonCheck').forEach(c => { c.checked = (c.value === payer); });
+            document.getElementById('recDesc').value=''; document.getElementById('recAmount').value='';
+            recSelected.clear(); document.getElementById('recSearch').value=''; renderRecPeople();
             renderRecurring();
             processRecurring(); // post immediately if due this month
         }
@@ -1643,7 +1730,7 @@
                     <div><div style="font-weight:600;">${esc(r.desc)}</div>
                     <div class="muted-note">${fmt0(r.amount)} total • day ${r.day} • paid by ${esc(r.payer)} • ${esc(r.category||'Other')}</div>
                     <div class="muted-note">Split among: ${esc((r.people||[]).join(', ') || '—')}</div>
-                    ${recPeopleSuspect(r) ? '<div class="muted-note" style="color:#b91c1c; font-weight:700;">⚠ check people — this will not auto-post. Delete and re-add, ticking exactly who shares it.</div>' : ''}</div>
+                    ${recPeopleSuspect(r) ? '<div class="muted-note" style="color:#b91c1c; font-weight:700;">⚠ check people — this will not auto-post. Delete and re-add, adding exactly who shares it.</div>' : ''}</div>
                     <button class="btn-delete" onclick="deleteRecurring(${r.id})">Remove</button>
                 </div>`).join('');
         }
@@ -1724,15 +1811,8 @@
             // default date = today (only if empty)
             const dEl = document.getElementById('expenseDate'); if (dEl && !dEl.value) dEl.value = new Date().toISOString().slice(0,10);
 
-            // people dropdown (rebuild to stay in sync)
-            const list = document.getElementById('dropdownContent');
-            list.innerHTML = names.map(n => {
-                const safe = n.replace(/\s+/g,'-');
-                return `<div class="user-option" onclick="toggleUserSelection('${encJs(n)}', this)" data-name="${esc(n)}">
-                    <span class="check-icon">⬜</span><span class="user-name">${esc(n)}</span>
-                    <input type="number" class="custom-input" id="inp-${safe}" placeholder="0" onclick="event.stopPropagation()" oninput="validateMath()">
-                </div>`;
-            }).join('');
+            // people pickers: selected chips only; results appear while typing
+            renderPeopleResults(); renderSelectedPeople();
 
             renderRecPeople();
             renderRecurring();
