@@ -601,6 +601,26 @@
                 <p class="muted-note" style="margin-top:8px;">Tip: enter a negative total (e.g. -500) to log a refund/credit.</p>
             </div>
 
+
+            <div class="card" id="billScanCard">
+                <div class="card-header">🧾 Scan bill — split by item</div>
+                <p class="muted-note" style="margin-bottom:12px;">Photograph the bill, check the line items, then tick exactly who shared each item. Each item is split only among its ticked people — nobody else is added. You are the payer.</p>
+                <input type="file" id="billPhoto" accept="image/*" onchange="onBillPhoto(this)">
+                <img id="billPreview" alt="Bill preview" style="display:none;width:100%;border-radius:14px;margin:8px 0;">
+                <button onclick="scanBill()" id="billScanBtn" class="btn btn-sm" style="margin-top:4px;">Scan bill</button>
+                <span id="billStatus" class="muted-note" style="margin-left:8px;"></span>
+                <input type="text" id="billDesc" placeholder="Description (e.g. Bill split: Restaurant)" style="margin-top:12px;">
+                <div id="billItems" style="margin-top:10px;"></div>
+                <button onclick="addBillItem()" class="btn btn-sm" style="margin-top:6px;">+ Add item manually</button>
+                <div style="display:flex;gap:10px;margin-top:12px;">
+                    <div style="flex:1"><label class="field">Tax (₹)</label><input type="number" id="billTax" value="0" min="0" step="0.01" oninput="renderBillTotals()"></div>
+                    <div style="flex:1"><label class="field">Service (₹)</label><input type="number" id="billService" value="0" min="0" step="0.01" oninput="renderBillTotals()"></div>
+                </div>
+                <p class="muted-note">Tax + service are split proportionally to each person's item subtotal.</p>
+                <div id="billTotals" style="margin-top:10px;"></div>
+                <button onclick="saveBillSplit()" id="billSaveBtn" class="btn btn-primary" style="margin-top:12px;">Save bill split</button>
+            </div>
+
             <div class="card">
                 <div class="card-header">👥 Add / upgrade person</div>
                 <input type="text" id="newUserName" placeholder="Name">
@@ -727,7 +747,7 @@
     <script>
         // ***************************************************************
         // CONFIG — identical to the original index.html
-        // index4: API_URL stays the same Apps Script deployment URL after backend swap to Supabase.
+        // index3: API_URL stays the same Apps Script deployment URL after backend swap to Supabase.
         const API_URL = "https://script.google.com/macros/s/AKfycbwwmx1R1JOmg5Xgd70DqZjagaBV7xmJNFHbbsd11yQq7MI7yNMWlb5wCPlu0SHTL2a5/exec";
         const APP_LINK = "https://somikds3-glitch.github.io/Splitwiser-Database/index3.html";
         // ***************************************************************
@@ -770,7 +790,7 @@
                 showLogin('Your session expired. Please log in again.');
                 throw new Error('unauthorized');
             }
-            if (out.error) { const err = new Error(out.error); err.data = out; throw err; }
+            if (out.error) { const err = new Error(out.error + (out.message ? ': ' + out.message : '')); err.data = out; throw err; }
             return out;
         }
         function clearSession() {
@@ -1428,6 +1448,116 @@
             }
             closeModal('editModal');
             await refreshData(false);
+        }
+
+
+        // =====================================================================
+        // BILL SCAN — item-level split (index3)
+        // =====================================================================
+        let billItems = []; // {name,qty,price,people:Set}
+        let billImage = null; // {base64,mimeType}
+        function onBillPhoto(input){
+            const f = input.files && input.files[0]; if(!f) return;
+            const reader = new FileReader();
+            reader.onload = () => {
+                const url = reader.result;
+                const img = document.getElementById('billPreview');
+                img.src = url; img.style.display='block';
+                billImage = { base64: String(url).split(',')[1]||'', mimeType: f.type||'image/jpeg' };
+                document.getElementById('billStatus').textContent = 'Photo ready — tap Scan bill.';
+            };
+            reader.readAsDataURL(f);
+        }
+        async function scanBill(){
+            if(!authName){ alert('Log in first.'); return; }
+            if(!billImage){ alert('Choose or take a bill photo first.'); return; }
+            const btn=document.getElementById('billScanBtn'), st=document.getElementById('billStatus');
+            btn.disabled=true; st.textContent='Scanning…';
+            try{
+                const out = await api('scan_bill', { imageBase64: billImage.base64, mimeType: billImage.mimeType });
+                const b = out.bill || {};
+                billItems = (b.items||[]).map(it=>({ name:String(it.name||'Item'), qty:Number(it.qty)||1, price:Number(it.price)||0, people:new Set(authName?[authName]:[]) }));
+                if(b.restaurant) document.getElementById('billDesc').value = 'Bill split: ' + b.restaurant;
+                document.getElementById('billTax').value = Number(b.tax)||0;
+                document.getElementById('billService').value = Number(b.service)||0;
+                st.textContent = billItems.length ? ('Found '+billItems.length+' items — check them, tick who shared each.') : 'No items found — add them manually.';
+                renderBillItems();
+            }catch(e){
+                st.textContent='';
+                alert(e.message==='gemini_not_configured' ? 'Bill scan is not configured yet (GEMINI_API_KEY missing). You can still add items manually.' : 'Scan failed: '+e.message);
+            }finally{ btn.disabled=false; }
+        }
+        function addBillItem(){ billItems.push({name:'',qty:1,price:0,people:new Set(authName?[authName]:[])}); renderBillItems(); }
+        function deleteBillItem(i){ billItems.splice(i,1); renderBillItems(); }
+        function billItemField(i,field,val){ billItems[i][field] = (field==='name') ? val : (parseFloat(val)||0); renderBillTotals(); }
+        function toggleBillPerson(i,name,on){ if(on) billItems[i].people.add(name); else billItems[i].people.delete(name); renderBillTotals(); }
+        function renderBillItems(){
+            const box=document.getElementById('billItems'); if(!box) return;
+            if(!billItems.length){ box.innerHTML='<div class="muted-note">No items yet — scan a bill or add items manually.</div>'; renderBillTotals(); return; }
+            box.innerHTML = billItems.map((it,i)=>`
+              <div style="border:1px solid var(--border);border-radius:14px;padding:12px;margin-bottom:10px;background:#fff;">
+                <div style="display:flex;gap:8px;">
+                  <input type="text" value="${esc(it.name)}" placeholder="Item name" oninput="billItemField(${i},'name',this.value)" style="flex:2;">
+                  <input type="number" value="${it.qty}" min="1" step="1" oninput="billItemField(${i},'qty',this.value)" style="flex:0.6;" aria-label="Qty">
+                  <input type="number" value="${it.price}" min="0" step="0.01" oninput="billItemField(${i},'price',this.value)" style="flex:1;" aria-label="Price">
+                  <button class="btn-delete" onclick="deleteBillItem(${i})">Delete</button>
+                </div>
+                <div class="muted-note" style="margin:4px 0 6px;">Qty × price = line total. Tick who shared this item:</div>
+                <div style="display:flex;flex-direction:column;gap:6px;">
+                  ${userNames().map(n=>`<label style="display:flex;align-items:center;gap:8px;${n===authName?'font-weight:700;':''}">
+                    <input type="checkbox" ${it.people.has(n)?'checked':''} onchange="toggleBillPerson(${i},'${esc(n).replace(/'/g,"\\'")}',this.checked)">
+                    <span>${esc(n)}${n===authName?' (you, payer)':''}</span></label>`).join('')}
+                </div>
+              </div>`).join('');
+            renderBillTotals();
+        }
+        function billPersonTotals(){
+            const sub={}; let itemsTotal=0;
+            billItems.forEach(it=>{
+                const line=(Number(it.qty)||0)*(Number(it.price)||0); itemsTotal+=line;
+                const people=[...it.people]; if(!people.length) return;
+                const share=line/people.length;
+                people.forEach(p=>sub[p]=(sub[p]||0)+share);
+            });
+            const extra=(parseFloat(document.getElementById('billTax').value)||0)+(parseFloat(document.getElementById('billService').value)||0);
+            const totals={};
+            Object.keys(sub).forEach(p=>{ totals[p]=sub[p]+(itemsTotal>0?extra*(sub[p]/itemsTotal):0); });
+            return {sub,totals,itemsTotal,extra,grand:itemsTotal+extra};
+        }
+        function renderBillTotals(){
+            const box=document.getElementById('billTotals'); if(!box) return;
+            if(!billItems.length){ box.innerHTML=''; return; }
+            const {totals,itemsTotal,extra,grand}=billPersonTotals();
+            const rows=Object.keys(totals).sort((a,b)=>totals[b]-totals[a])
+              .map(p=>`<div class="dash-row"><span>${esc(p)}${p===authName?' (you)':''}</span><span style="font-weight:700;">${fmt(totals[p])}</span></div>`).join('');
+            box.innerHTML=`<div class="muted-note">Items ${fmt(itemsTotal)} + tax/service ${fmt(extra)} = <b>${fmt(grand)}</b></div>${rows}`;
+        }
+        async function saveBillSplit(){
+            if(!authName){ alert('Log in first.'); return; }
+            if(!billItems.length){ alert('Add at least one item.'); return; }
+            for(const it of billItems){
+                if(!it.people.size){ alert('Tick at least one person for "'+(it.name||'an item')+'".'); return; }
+                if(!(Number(it.price)>0)){ alert('Enter a price for "'+(it.name||'an item')+'".'); return; }
+            }
+            const {totals,grand}=billPersonTotals();
+            const sum=Object.values(totals).reduce((a,b)=>a+b,0);
+            if(Math.abs(sum-grand)>0.05){ alert('Totals do not match the bill. Check items/tax.'); return; }
+            const desc=(document.getElementById('billDesc').value.trim()||('Bill split: '+new Date().toLocaleDateString('en-IN')));
+            const stamp=Date.now(), ts=new Date().toISOString();
+            const records=Object.keys(totals).filter(p=>totals[p]>0.005)
+              .map(p=>mkRec(stamp,desc,Math.round(totals[p]*100)/100,authName,p,'Food','General',ts));
+            if(!records.length){ alert('Nothing to save.'); return; }
+            const btn=document.getElementById('billSaveBtn'); btn.disabled=true;
+            try{
+                await api('add_expense',{records});
+                alert('Bill split saved: '+fmt(grand)+' across '+records.length+' people.');
+                billItems=[]; billImage=null;
+                document.getElementById('billPhoto').value=''; document.getElementById('billPreview').style.display='none';
+                document.getElementById('billDesc').value=''; document.getElementById('billTax').value=0; document.getElementById('billService').value=0;
+                document.getElementById('billStatus').textContent='';
+                renderBillItems(); refreshData(false);
+            }catch(e){ if(e.message!=='unauthorized') alert('Could not save bill split: '+e.message); }
+            finally{ btn.disabled=false; }
         }
 
         // =====================================================================
