@@ -92,11 +92,11 @@
         textarea[readonly]{
             background:#f5f5f7!important;color:#424245!important;
             border:1px solid var(--border)!important;border-radius:12px;
-            font-family:ui-monospace,"SF Mono",Menlo,monospace!important;font-size:13px!important;line-height:1.5;
+            font-family:ui-monospace,"SF Mono",Menlo,monospace!important;font-size:16px!important;line-height:1.5;
         }
         
         input[type=checkbox]{width:22px;height:22px;min-width:22px;padding:0;margin:0;appearance:auto;-webkit-appearance:checkbox;accent-color:#0071e3;cursor:pointer}
-        .custom-input{width:88px;margin:0;padding:8px 10px;font-size:15px;text-align:right;margin-left:auto;display:none}
+        .custom-input{width:96px;margin:0;padding:8px 10px;font-size:16px;text-align:right;margin-left:auto;display:none}
 
         /* ---------- Buttons: Apple pill ---------- */
         .btn{
@@ -203,10 +203,9 @@
         .delta-down{color:var(--success);font-weight:600}
         .pill{font-size:12px;font-weight:500;padding:3px 10px;border-radius:980px;background:#f5f5f7;color:#424245}
         #statusBadge{
-            background:rgba(251,251,253,.8)!important;color:var(--muted)!important;
+            background:rgba(251,251,253,.92)!important;color:var(--muted)!important;
             border:1px solid var(--hairline);padding:6px 14px!important;border-radius:980px!important;
             font-size:13px!important;font-weight:500!important;
-            backdrop-filter:saturate(180%) blur(20px);-webkit-backdrop-filter:saturate(180%) blur(20px);
         }
 
         /* ---------- Chart ---------- */
@@ -223,7 +222,7 @@
             position:fixed;inset:0;width:100%;height:100%;
             background:rgba(251,251,253,.55);
             display:none;justify-content:center;align-items:center;z-index:1000;padding:20px;
-            backdrop-filter:saturate(180%) blur(24px);-webkit-backdrop-filter:saturate(180%) blur(24px);
+            backdrop-filter:saturate(180%) blur(12px);-webkit-backdrop-filter:saturate(180%) blur(12px);
         }
         .modal-box{
             background:#fff;width:100%;max-width:430px;border-radius:22px;padding:36px 32px;
@@ -246,8 +245,8 @@
         .tab-page.active{display:block;animation:fadeRise .6s var(--ease) both}
         .bottom-nav{
             position:fixed;bottom:0;left:0;width:100%;z-index:900;display:flex;
-            background:rgba(251,251,253,.8);
-            backdrop-filter:saturate(180%) blur(20px);-webkit-backdrop-filter:saturate(180%) blur(20px);
+            background:rgba(251,251,253,.85);
+            backdrop-filter:saturate(180%) blur(12px);-webkit-backdrop-filter:saturate(180%) blur(12px);
             border-top:1px solid var(--hairline);
             padding-bottom:env(safe-area-inset-bottom,0px);
         }
@@ -269,7 +268,6 @@
             background:rgba(29,29,31,.92);color:#f5f5f7;padding:14px 20px;border-radius:14px;
             display:none;align-items:center;gap:16px;z-index:1100;
             box-shadow:0 16px 44px rgba(0,0,0,.22);font-size:15px;
-            backdrop-filter:saturate(180%) blur(20px);-webkit-backdrop-filter:saturate(180%) blur(20px);
             animation:snackIn .55s var(--ease) both;
         }
         .snackbar button{background:none;border:none;color:#2997ff;font-weight:600;cursor:pointer;font-size:15px;font-family:inherit;padding:0}
@@ -313,8 +311,8 @@
         .btn.sw-loading::after{content:"";width:16px;height:16px;margin-left:8px;border-radius:50%;border:2px solid rgba(255,255,255,.35);border-top-color:#fff;animation:swSpin .7s linear infinite}
         @keyframes swSpin{to{transform:rotate(360deg)}}
         /* Inputs: focus expansion */
-        input,select,textarea{transition:border-color .3s var(--ease),box-shadow .35s var(--ease),transform .35s var(--ease-spring),background .3s}
-        input:focus,select:focus,textarea:focus{transform:scale(1.008);background:#fff}
+        input,select,textarea{transition:border-color .2s var(--ease),box-shadow .2s var(--ease),background .2s}
+        input:focus,select:focus,textarea:focus{background:#fff}
         .sw-shake{animation:swShake .45s var(--ease-spring)}
         @keyframes swShake{10%,90%{transform:translateX(-1px)}20%,80%{transform:translateX(2px)}30%,50%,70%{transform:translateX(-4px)}40%,60%{transform:translateX(4px)}}
         /* Segmented split tools: sliding feel */
@@ -371,7 +369,7 @@
         .sw-empty .sw-empty-t{font-size:19px;font-weight:600;color:var(--text);letter-spacing:-.015em;margin-bottom:5px}
         .sw-empty p{font-size:15px;margin:0 auto 16px;max-width:34ch;line-height:1.45}
         /* Help button */
-        #swHelpBtn{position:fixed;right:18px;bottom:calc(92px + env(safe-area-inset-bottom,0px));width:44px;height:44px;border-radius:50%;border:1px solid var(--hairline);background:rgba(251,251,253,.85);backdrop-filter:saturate(180%) blur(20px);-webkit-backdrop-filter:saturate(180%) blur(20px);color:var(--primary-dark);font-size:19px;font-weight:600;cursor:pointer;z-index:950;box-shadow:0 8px 28px rgba(0,0,0,.12);transition:transform .35s var(--ease-spring),box-shadow .35s;font-family:inherit}
+        #swHelpBtn{position:fixed;right:18px;bottom:calc(92px + env(safe-area-inset-bottom,0px));width:44px;height:44px;border-radius:50%;border:1px solid var(--hairline);background:rgba(251,251,253,.94);color:var(--primary-dark);font-size:19px;font-weight:600;cursor:pointer;z-index:950;box-shadow:0 8px 28px rgba(0,0,0,.12);transition:transform .35s var(--ease-spring),box-shadow .35s;font-family:inherit}
         #swHelpBtn:hover{transform:scale(1.07);box-shadow:0 12px 34px rgba(0,0,0,.16)}
         #swHelpBtn:active{transform:scale(.94)}
         /* Guided tour */
@@ -394,6 +392,9 @@
         @keyframes swFall{to{transform:translateY(108vh) rotate(560deg);opacity:0}}
         .sw-ring{position:absolute;border:2px solid rgba(0,113,227,.55);border-radius:50%;transform:translate(-50%,-50%);animation:swRing .9s var(--ease-out) forwards}
         @keyframes swRing{from{width:12px;height:12px;opacity:.9}to{width:190px;height:190px;opacity:0}}
+        /* Perf: skip off-screen rendering of long lists/cards */
+        .hist-row,.dash-row{content-visibility:auto;contain-intrinsic-size:auto 72px}
+        #tab-history .card,#tab-insights .card{content-visibility:auto;contain-intrinsic-size:auto 600px}
         /* Tilt hero */
         .sw-tilt{transform-style:preserve-3d;transition:transform .5s var(--ease-out)}
         @media (prefers-reduced-motion:reduce){#swCelebrate{display:none}.sw-check circle,.sw-check path{stroke-dashoffset:0}}
@@ -407,7 +408,7 @@
         <div class="modal-box">
             <div style="font-size: 1.2rem; font-weight: 800; margin-bottom: 10px; display:flex; align-items:center; gap:8px;">✅ Expense saved</div>
             <p class="muted-note" style="margin-bottom: 15px;">Copy this receipt and send it to the group.</p>
-            <textarea id="notifyText" rows="8" readonly style="background: #f8fafc; font-family: monospace; font-size: 0.85rem; color: #334155; border: 1px solid #cbd5e1; white-space: pre-wrap;"></textarea>
+            <textarea id="notifyText" rows="8" readonly style="background: #f8fafc; font-family: monospace; font-size: 16px; color: #334155; border: 1px solid #cbd5e1; white-space: pre-wrap;"></textarea>
             <button onclick="copyNotification()" class="btn btn-copy">📋 Copy receipt</button>
             <a id="notifyWa" href="#" target="_blank" rel="noopener" class="btn" style="background:#dcfce7;color:#166534;margin-top:6px;text-decoration:none;">💬 Open in WhatsApp</a>
             <button onclick="closeModal('notifyModal')" class="btn btn-ghost" style="margin-top: 5px;">Close</button>
@@ -448,7 +449,7 @@
     <div id="statementModal" class="modal-overlay">
         <div class="modal-box">
             <div style="font-size:1.2rem;font-weight:800;margin-bottom:10px;">🧾 Monthly statement</div>
-            <textarea id="statementText" rows="12" readonly style="background:#f8fafc;font-family:monospace;font-size:0.82rem;color:#334155;border:1px solid #cbd5e1;white-space:pre-wrap;"></textarea>
+            <textarea id="statementText" rows="12" readonly style="background:#f8fafc;font-family:monospace;font-size:16px;color:#334155;border:1px solid #cbd5e1;white-space:pre-wrap;"></textarea>
             <button onclick="copyStatement()" class="btn btn-copy">📋 Copy statement</button>
             <a id="statementWa" href="#" target="_blank" rel="noopener" class="btn" style="background:#dcfce7;color:#166534;margin-top:6px;text-decoration:none;">💬 Open in WhatsApp</a>
             <button onclick="closeModal('statementModal')" class="btn btn-ghost" style="margin-top:5px;">Close</button>
@@ -722,7 +723,7 @@
                         <select id="histCategory" onchange="renderHistory()"><option value="all">All</option></select>
                     </div>
                 </div>
-                <input type="text" id="histSearch" placeholder="🔎 Search description or name" oninput="renderHistory()">
+                <input type="text" id="histSearch" placeholder="🔎 Search description or name" oninput="debouncedRenderHistory()">
                 <div style="display:flex; gap:10px; margin-bottom:6px;">
                     <button onclick="openStatement()" class="btn btn-sm btn-ghost" style="border:1px solid var(--border);flex:1;">🧾 Statement</button>
                     <button onclick="exportCSV()" class="btn btn-sm btn-ghost" style="border:1px solid var(--border);flex:1;">⬇️ Export CSV</button>
@@ -1894,7 +1895,7 @@
                         <span class="muted-note" style="color:${over?'var(--danger)':'var(--muted)'};font-weight:${over?'700':'400'};">${status}</span>
                     </div>
                     ${limit?`<div class="progress-track"><div class="progress-fill" style="width:${pct}%;background:${barColor};"></div></div>`:''}
-                    <input type="number" placeholder="set monthly limit (₹)" value="${limit||''}" onchange="setBudget('${encJs(g)}','${encJs(cat)}', parseFloat(this.value)||0)" style="margin-top:6px;padding:7px;font-size:0.8rem;">
+                    <input type="number" placeholder="set monthly limit (₹)" value="${limit||''}" onchange="setBudget('${encJs(g)}','${encJs(cat)}', parseFloat(this.value)||0)" style="margin-top:6px;padding:7px;font-size:16px;">
                 </div>`;
             }).join('');
         }
@@ -1916,6 +1917,11 @@
             }).join('');
         }
 
+        let _histSearchTimer = null;
+        function debouncedRenderHistory() {
+            clearTimeout(_histSearchTimer);
+            _histSearchTimer = setTimeout(renderHistory, 150);
+        }
         function renderHistory() {
             const me = currentMe(); const g = currentGroup();
             const list = document.getElementById('expenseList'); if (!list) return;
@@ -1947,7 +1953,7 @@
                 else actionText = `${esc(e.payer)} paid for ${esc(e.beneficiary)}`;
                 const t = expTs(e); const dateStr = t ? t.toLocaleDateString('en-IN',{day:'numeric',month:'short'}) : (e.date||'');
                 const catPill = settlement ? '<span class="pill">settlement</span>' : `<span class="pill" style="background:${CAT_COLORS[expCat(e)]}22;color:${CAT_COLORS[expCat(e)]}">${esc(expCat(e))}</span>`;
-                return `<div style="padding:14px 0;border-bottom:1px solid #eee;display:flex;justify-content:space-between;align-items:center;gap:10px;">
+                return `<div class="hist-row" style="padding:14px 0;border-bottom:1px solid #eee;display:flex;justify-content:space-between;align-items:center;gap:10px;">
                     <div style="min-width:0;"><div style="font-weight:600;color:#1f2937;display:flex;gap:6px;align-items:center;flex-wrap:wrap;">${esc(e.desc)} ${catPill}</div>
                     <div class="muted-note">${actionText} • ${dateStr}</div></div>
                     <div style="text-align:right;white-space:nowrap;"><div style="font-weight:700;">${fmt(amt)}</div>
