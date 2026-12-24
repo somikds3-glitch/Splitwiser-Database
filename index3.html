@@ -393,6 +393,9 @@
             <input type="number" id="editAmount">
             <label class="field">Category</label>
             <select id="editCategory"></select>
+            <label class="field">Group / trip</label>
+            <input type="text" id="editGroup" list="editGroupList" placeholder="General">
+            <datalist id="editGroupList"></datalist>
             <div style="display:flex;gap:10px;">
                 <div style="flex:1"><label class="field">Paid by</label><div class="selected-people" id="editPayerChip"></div></div>
                 <div style="flex:1"><label class="field">For</label><input type="hidden" id="editBeneficiary"><div class="selected-people" id="editBeneficiaryChip"></div>
@@ -1603,6 +1606,8 @@
             document.getElementById('editDesc').value = rec.desc;
             document.getElementById('editAmount').value = rec.amount;
             fillSelect('editCategory', CATEGORIES, expCat(rec));
+            document.getElementById('editGroup').value = expGroup(rec);
+            document.getElementById('editGroupList').innerHTML = [...new Set(expenses.map(expGroup))].map(g=>`<option value="${esc(g)}">`).join('');
             document.getElementById('editPayerChip').innerHTML = personChipHTML(rec.payer, null, false, 'Paid by: ');
             document.getElementById('editBeneficiary').value = rec.beneficiary;
             document.getElementById('editBeneficiarySearch').value = '';
@@ -1637,6 +1642,7 @@
                     desc: document.getElementById('editDesc').value.trim(),
                     amount: parseFloat(document.getElementById('editAmount').value),
                     category: document.getElementById('editCategory').value,
+                    group: document.getElementById('editGroup').value.trim() || 'General',
                     beneficiary: document.getElementById('editBeneficiary').value
                 });
             } catch (e) {
