@@ -359,6 +359,16 @@
                 /* Perf: skip off-screen rendering of long lists/cards */
         .hist-row,.dash-row{content-visibility:auto;contain-intrinsic-size:auto 72px}
         #tab-history .card,#tab-insights .card{content-visibility:auto;contain-intrinsic-size:auto 600px}
+        /* Bottom-tab wireframe: segmented Add, centre +, profile */
+        body{padding-bottom:calc(110px + env(safe-area-inset-bottom,0px))}
+        .container{padding-bottom:24px}
+        .add-segmented{display:flex;background:#e8e8ed;border-radius:980px;padding:4px;gap:2px;margin-bottom:16px}
+        .add-seg{flex:1;border:none;background:transparent;border-radius:980px;padding:10px 4px;font:inherit;font-size:15px;font-weight:600;color:var(--muted);cursor:pointer}
+        .add-seg.active{background:#fff;color:var(--text)}
+        .add-panel{display:none}.add-panel.active{display:block}
+        .nav-add-centre .nav-ico{background:var(--primary-dark);color:#fff;width:44px;height:44px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:26px;margin-top:-18px;border:3px solid #fbfbfd}
+        .nav-add-centre.active::before{opacity:0}
+        input,select,textarea{scroll-margin-bottom:120px}
         /* Tilt hero */
         @media (prefers-reduced-motion:reduce){#swCelebrate{display:none}}
 
@@ -520,31 +530,19 @@
                     </select>
                 </div>
             </div>
-            <button onclick="logout()" class="btn btn-sm" style="background:#374151;color:#fff;margin-top:10px;">Log out</button>
-            <button onclick="openModal('changePinModal')" class="btn btn-sm" style="background:#374151;color:#fff;margin-top:10px;">Change PIN</button>
-            <button id="adminBtn" onclick="openAdmin()" class="btn btn-sm" style="background:#7c2d12;color:#fff;margin-top:10px;display:none;">👑 Admin: reset PIN</button>
-            <div style="margin-top:12px;border-top:1px solid #374151;padding-top:10px;">
-                <label class="field" style="color:#9ca3af;">My currency</label>
-                <div style="display:flex;gap:8px;align-items:center;">
-                    <select id="baseCurrCode" onchange="onBaseCurrency()" style="background:#374151;color:#fff;border:none;margin:0;flex:1;"></select>
-                    <span id="baseCurrNote" style="font-size:12px;color:#9ca3af;flex:2;">Balances &amp; amounts are shown and saved in this currency (this device).</span>
-                </div>
-            </div>
-            <div style="margin-top:12px;border-top:1px solid #374151;padding-top:10px;">
-                <label class="field" style="color:#9ca3af;">Trip currency <span id="tripCurrGroup" style="font-weight:400;"></span></label>
-                <div style="display:flex;gap:8px;align-items:center;">
-                    <select id="tripCurrCode" onchange="onTripCurrCode()" style="background:#374151;color:#fff;border:none;margin:0;flex:1;"><option value="INR">INR</option><option value="USD">USD</option><option value="EUR">EUR</option><option value="GBP">GBP</option><option value="THB">THB</option><option value="AED">AED</option><option value="SGD">SGD</option><option value="JPY">JPY</option><option value="AUD">AUD</option><option value="CAD">CAD</option><option value="CHF">CHF</option><option value="CNY">CNY</option><option value="HKD">HKD</option><option value="MYR">MYR</option><option value="IDR">IDR</option><option value="VND">VND</option><option value="LKR">LKR</option><option value="NPR">NPR</option><option value="BDT">BDT</option></select>
-                    <input type="number" id="tripCurrRate" step="any" min="0" placeholder="1 unit = base" onchange="onTripCurrRate()" style="background:#374151;color:#fff;border:none;margin:0;flex:1;">
-                    <button onclick="fetchEcbRate()" id="tripCurrFetch" class="btn btn-sm" style="background:#374151;color:#fff;margin:0;">Fetch ECB rate</button>
-                </div>
-                <div id="tripCurrReceipt" style="font-size:12px;color:#9ca3af;margin-top:6px;"></div>
-            </div>
         </div>
 
         <!-- =========================================================== -->
         <!-- TAB: ADD -->
         <!-- =========================================================== -->
-        <div id="tab-add" class="tab-page active">
+        <div id="tab-add" class="tab-page">
+            <div class="add-segmented" role="tablist" aria-label="Add type">
+                <button type="button" class="add-seg active" id="addSeg-expense" onclick="switchAddPanel('expense')">Expense</button>
+                <button type="button" class="add-seg" id="addSeg-scan" onclick="switchAddPanel('scan')">Scan bill</button>
+                <button type="button" class="add-seg" id="addSeg-recurring" onclick="switchAddPanel('recurring')">Recurring</button>
+            </div>
+            <p class="muted-note" style="margin:0 2px 12px;">Trip currency &amp; rate receipt live in Profile.</p>
+            <div class="add-panel active" id="addPanel-expense">
             <div class="card">
                 <div class="card-header">💸 New expense / credit</div>
                 <input type="text" id="desc" placeholder="Description (e.g. Group Dinner or Refund)">
@@ -607,6 +605,8 @@
             </div>
 
 
+            </div>
+            <div class="add-panel" id="addPanel-scan">
             <div class="card" id="billScanCard">
                 <div class="card-header">🧾 Scan bill — split by item</div>
                 <p class="muted-note" style="margin-bottom:12px;">Photograph the bill, check the line items, then search and add exactly who shared each item. Each item is split only among its added people — nobody else is added. Choose who paid below.</p>
@@ -636,15 +636,8 @@
                 <button onclick="saveBillSplit()" id="billSaveBtn" class="btn btn-primary" style="margin-top:12px;">Save bill split</button>
             </div>
 
-            <div class="card">
-                <div class="card-header">👥 Add / upgrade person</div>
-                <input type="text" id="newUserName" placeholder="Name">
-                <input type="email" id="newUserEmail" placeholder="Email ID">
-                <input type="text" id="newUserUpi" placeholder="UPI ID (optional, e.g. name@okhdfc)">
-                <button onclick="addOrUpgradeUser()" id="addUserBtn" class="btn btn-sm" style="margin-top:4px;">Add / upgrade</button>
-                <p class="muted-note" style="margin-top:8px;">A UPI ID lets others pay this person with one tap from the dashboard.</p>
             </div>
-
+            <div class="add-panel" id="addPanel-recurring">
             <div class="card">
                 <div class="card-header">🔁 Recurring expenses <span class="pill">this device</span></div>
                 <p class="muted-note" style="margin-bottom:12px;">⚠ Saved on <b>this device only</b> — if you change phones, re-add them there or they stop. They auto-post once each month when the app is opened on this device. The total is split only among the people you add below — nobody else is added.</p>
@@ -671,18 +664,24 @@
                 <button onclick="addRecurring()" id="recSaveBtn" class="btn btn-sm" style="margin-top:4px;">Add recurring</button>
                 <div id="recList" style="margin-top:14px;"></div>
             </div>
+            </div>
         </div>
 
         <!-- =========================================================== -->
         <!-- TAB: DASHBOARD -->
         <!-- =========================================================== -->
-        <div id="tab-dash" class="tab-page">
+        <div id="tab-dash" class="tab-page active">
             <div class="card">
                 <div class="card-header">📊 Your balances</div>
                 <div id="dashboardList"></div>
                 <button onclick="openSettle()" class="btn btn-primary" style="margin-top:14px;">🤝 Settle up (fewest payments)</button>
             </div>
 
+            <div class="card">
+                <div class="card-header">🕘 Recent</div>
+                <div id="recentList"></div>
+                <button onclick="switchTab('history')" class="btn btn-sm btn-ghost" style="margin-top:10px;">See all history</button>
+            </div>
             <div class="card">
                 <div class="card-header"><span id="snapTitle">💰 Spend snapshot</span></div>
                 <div class="stat-grid">
@@ -754,17 +753,57 @@
             </div>
         </div>
 
+        <!-- TAB: PROFILE -->
+        <div id="tab-profile" class="tab-page">
+            <div class="card">
+                <div class="card-header">👤 Profile &amp; settings</div>
+            <div style="margin-top:12px;padding-top:10px;">
+                <label class="field" style="color:var(--muted);">My currency</label>
+                <div style="display:flex;gap:8px;align-items:center;">
+                    <select id="baseCurrCode" onchange="onBaseCurrency()" style="background:#f5f5f7;color:var(--text);border:none;margin:0;flex:1;"></select>
+                    <span id="baseCurrNote" style="font-size:12px;color:var(--muted);flex:2;">Balances &amp; amounts are shown and saved in this currency (this device).</span>
+                </div>
+            </div>
+            <div style="margin-top:12px;padding-top:10px;">
+                <label class="field" style="color:var(--muted);">Trip currency <span id="tripCurrGroup" style="font-weight:400;"></span></label>
+                <div style="display:flex;gap:8px;align-items:center;">
+                    <select id="tripCurrCode" onchange="onTripCurrCode()" style="background:#f5f5f7;color:var(--text);border:none;margin:0;flex:1;"><option value="INR">INR</option><option value="USD">USD</option><option value="EUR">EUR</option><option value="GBP">GBP</option><option value="THB">THB</option><option value="AED">AED</option><option value="SGD">SGD</option><option value="JPY">JPY</option><option value="AUD">AUD</option><option value="CAD">CAD</option><option value="CHF">CHF</option><option value="CNY">CNY</option><option value="HKD">HKD</option><option value="MYR">MYR</option><option value="IDR">IDR</option><option value="VND">VND</option><option value="LKR">LKR</option><option value="NPR">NPR</option><option value="BDT">BDT</option></select>
+                    <input type="number" id="tripCurrRate" step="any" min="0" placeholder="1 unit = base" onchange="onTripCurrRate()" style="background:#f5f5f7;color:var(--text);border:none;margin:0;flex:1;">
+                    <button onclick="fetchEcbRate()" id="tripCurrFetch" class="btn btn-sm" style="background:#f5f5f7;color:var(--text);margin:0;">Fetch ECB rate</button>
+                </div>
+                <div id="tripCurrReceipt" style="font-size:12px;color:var(--muted);margin-top:6px;"></div>
+            </div>
+            </div>
+            <div class="card">
+                <div class="card-header">🔐 Account</div>
+            <button onclick="logout()" class="btn btn-sm" style="background:#f5f5f7;color:var(--text);margin-top:10px;">Log out</button>
+            <button onclick="openModal('changePinModal')" class="btn btn-sm" style="background:#f5f5f7;color:var(--text);margin-top:10px;">Change PIN</button>
+            <button id="adminBtn" onclick="openAdmin()" class="btn btn-sm" style="background:#7c2d12;color:#fff;margin-top:10px;display:none;">👑 Admin: reset PIN</button>
+                <button onclick="document.getElementById('swHelpBtn').click()" class="btn btn-sm" style="background:#f5f5f7;color:var(--text);margin-top:10px;">Replay guided tour</button>
+            </div>
+            <div class="card">
+                <div class="card-header">👥 Add / upgrade person</div>
+                <input type="text" id="newUserName" placeholder="Name">
+                <input type="email" id="newUserEmail" placeholder="Email ID">
+                <input type="text" id="newUserUpi" placeholder="UPI ID (optional, e.g. name@okhdfc)">
+                <button onclick="addOrUpgradeUser()" id="addUserBtn" class="btn btn-sm" style="margin-top:4px;">Add / upgrade</button>
+                <p class="muted-note" style="margin-top:8px;">A UPI ID lets others pay this person with one tap from the dashboard.</p>
+            </div>
+
+        </div>
+
     </div>
 
     <!-- ===== Snackbar (undo) ===== -->
     <div id="snackbar" class="snackbar"><span id="snackText">Deleted</span><button onclick="undoDelete()">UNDO</button></div>
 
     <!-- ===== Bottom nav ===== -->
-    <nav class="bottom-nav">
-        <button class="nav-btn active" id="nav-add" onclick="switchTab('add')"><span class="nav-ico">➕</span>Add</button>
-        <button class="nav-btn" id="nav-dash" onclick="switchTab('dash')"><span class="nav-ico">📊</span>Dashboard</button>
-        <button class="nav-btn" id="nav-insights" onclick="switchTab('insights')"><span class="nav-ico">📈</span>Insights</button>
+    <nav class="bottom-nav" aria-label="Main">
+        <button class="nav-btn active" id="nav-dash" onclick="switchTab('dash')"><span class="nav-ico">🏠</span>Home</button>
         <button class="nav-btn" id="nav-history" onclick="switchTab('history')"><span class="nav-ico">📜</span>History</button>
+        <button class="nav-btn nav-add-centre" id="nav-add" onclick="switchTab('add')"><span class="nav-ico">+</span>Add</button>
+        <button class="nav-btn" id="nav-insights" onclick="switchTab('insights')"><span class="nav-ico">📈</span>Insights</button>
+        <button class="nav-btn" id="nav-profile" onclick="switchTab('profile')"><span class="nav-ico">👤</span>Profile</button>
     </nav>
 
     <script>
@@ -802,7 +841,8 @@
         let isSaving = false;
         let lastDeleted = null;     // for undo
         let snackTimer = null;
-        let activeTab = 'add';
+        let activeTab = 'dash';
+        let activeAddPanel = 'expense';
         let authToken = localStorage.getItem('sw_token') || '';
         let authName = localStorage.getItem('sw_name') || '';
         let loginUsers = [];
@@ -1358,21 +1398,39 @@
         // =====================================================================
         // UI: TABS
         // =====================================================================
+        function switchAddPanel(panel) {
+            activeAddPanel = panel;
+            ['expense','scan','recurring'].forEach(t => {
+                document.getElementById('addPanel-'+t).classList.toggle('active', t===panel);
+                document.getElementById('addSeg-'+t).classList.toggle('active', t===panel);
+            });
+            if (panel==='scan') renderBillPayer();
+            if (panel==='recurring') { renderRecPayer(); renderRecPeople(); renderRecurring(); }
+        }
+        function renderRecent() {
+            const box = document.getElementById('recentList'); if (!box) return;
+            const me = currentMe(), g = currentGroup();
+            const items = expenses.filter(e => inGroup(e,g) && (e.payer===me || e.beneficiary===me))
+                .map(e=>[expTs(e),e]).sort((a,b)=>(b[0]?b[0].getTime():0)-(a[0]?a[0].getTime():0)).slice(0,5).map(x=>x[1]);
+            box.innerHTML = items.length ? items.map(e => `<div class="hist-row" style="padding:12px 0;border-bottom:1px solid #eee;display:flex;justify-content:space-between;gap:10px;"><div style="min-width:0;"><div style="font-weight:600;">${esc(e.desc)}</div><div class="muted-note">${esc(e.payer)} → ${esc(e.beneficiary)}</div></div><div style="font-weight:700;white-space:nowrap;">${fmt(Math.abs(e.amount))}</div></div>`).join('')
+                : '<div class="muted-note" style="padding:10px 0;">No entries yet — tap + to add your first expense.</div>';
+        }
         function switchTab(tab) {
             activeTab = tab;
-            ['add','dash','insights','history'].forEach(t => {
+            ['dash','history','add','insights','profile'].forEach(t => {
                 document.getElementById('tab-'+t).classList.toggle('active', t===tab);
                 document.getElementById('nav-'+t).classList.toggle('active', t===tab);
             });
-            if (tab==='add') renderBillPayer();
-            if (tab==='dash') { renderDashboard(); renderSnapshot(); }
+            if (tab==='add') switchAddPanel(activeAddPanel);
+            if (tab==='dash') { renderDashboard(); renderSnapshot(); renderRecent(); }
             if (tab==='insights') renderInsights();
             if (tab==='history'){ histLimit=50; renderHistory(); }
+            if (tab==='profile') renderTripCurrency();
             window.scrollTo(0,0);
         }
 
         function onMeChange() { /* identity is locked to the logged-in user */ }
-        function onGroupChange() { syncFormGroup(true); if (activeTab==='dash'){renderDashboard();renderSnapshot();} if(activeTab==='insights') renderInsights(); if(activeTab==='history') renderHistory(); }
+        function onGroupChange() { syncFormGroup(true); if (activeTab==='dash'){renderDashboard();renderSnapshot();renderRecent();} if(activeTab==='insights') renderInsights(); if(activeTab==='history') renderHistory(); }
         function currentGroup() { const g=document.getElementById('groupSelect'); return g ? g.value : 'All'; }
         function currentMe() { return authName || ''; }
 
@@ -2252,7 +2310,7 @@
             renderRecPeople();
             renderRecurring();
             // refresh only the visible tab (dashboard/insights/history render on open)
-            if (activeTab==='dash'){ renderDashboard(); renderSnapshot(); }
+            if (activeTab==='dash'){ renderDashboard(); renderSnapshot(); renderRecent(); }
             if (activeTab==='insights') renderInsights();
             if (activeTab==='history') renderHistory();
         }
@@ -2585,7 +2643,7 @@
         {sel:'#nav-dash', tab:'dash', eyebrow:'Step 2 · Dashboard', title:'See who owes whom', body:'Your balances update automatically, with a spend snapshot for the week, month, and year.'},
         {sel:'#tab-dash .card', tab:'dash', eyebrow:'Step 3 · Settle', title:'Settle up in one tap', body:'“Settle up” finds the fewest payments involving you — with UPI pay links where available.'},
         {sel:'#nav-history', tab:'history', eyebrow:'Step 4 · History', title:'History & insights', body:'Search and filter every transaction, export a statement or CSV, and check category insights and budgets.'},
-        {sel:null, eyebrow:'You are set', title:'That is everything', body:'Change your PIN anytime from the top card. Replay this tour whenever you like with the ? button. Happy splitting.'}
+        {sel:null, eyebrow:'You are set', title:'That is everything', body:'Change your PIN anytime from Profile. Replay this tour whenever you like with the ? button. Happy splitting.'}
       ];
       var tour=$('swTour'), spot=$('swTourSpot'), card=$('swTourCard');
       if(!tour||!card) return;
