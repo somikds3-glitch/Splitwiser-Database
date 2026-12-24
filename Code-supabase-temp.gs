@@ -41,6 +41,8 @@ function doPost(e) {
       case "add_user": return jsonOut(addUser_(data));
       case "register": return jsonOut(register_(data));
       case "scan_bill": return jsonOut(scanBill_(data));
+      case "set_base_currency": return jsonOut(setBaseCurrency_(data));
+      case "get_base_currency": return jsonOut(getBaseCurrency_(data));
       default: return jsonOut({ error: "unknown_action" });
     }
   } catch (err) {
@@ -105,11 +107,39 @@ function withLock_(fn) {
 }
 function cleanStr_(v, max) { return String(v == null ? "" : v).slice(0, max); }
 
+// Currency codes are ISO-style 3 letters, stored upper-case.
+function normCurrency_(v) {
+  var c = String(v == null ? "" : v).trim().toUpperCase();
+  return /^[A-Z]{3}$/.test(c) ? c : null;
+}
+function userBaseCurrency_(u) {
+  return (u && normCurrency_(u.base_currency)) || "INR";
+}
+// Optional per-record FX fields. Returns an error string or null.
+function validateCurrencyFields_(r) {
+  if (r.currency != null && r.currency !== "" && !normCurrency_(r.currency)) return "invalid_currency";
+  if (r.origAmount != null && r.origAmount !== "" &&
+      (!isFinite(Number(r.origAmount)) || Math.abs(Number(r.origAmount)) > 100000000)) return "invalid_orig_amount";
+  if (r.fxRate != null && r.fxRate !== "" &&
+      (!isFinite(Number(r.fxRate)) || Number(r.fxRate) <= 0)) return "invalid_fx_rate";
+  return null;
+}
+function currencyInsertFields_(r) {
+  return {
+    currency: normCurrency_(r.currency) || "INR",
+    orig_amount: (r.origAmount == null || r.origAmount === "") ? null
+      : Math.round(Number(r.origAmount) * 100) / 100,
+    fx_rate: (r.fxRate == null || r.fxRate === "") ? null : Number(r.fxRate),
+    fx_source: r.fxSource ? cleanStr_(r.fxSource, 40) : null,
+    fx_date: r.fxDate ? cleanStr_(r.fxDate, 20) : null
+  };
+}
+
 function getUser_(name) {
   var rows = sbSelect_("users", "name=eq." + enc_(name) + "&select=*");
   return rows && rows.length ? rows[0] : null;
 }
-function allUsers_() { return sbSelect_("users", "select=name,email,upi,pin_hash&order=name.asc"); }
+function allUsers_() { return sbSelect_("users", "select=name,email,upi,pin_hash,base_currency&order=name.asc"); }
 
 function createSession_(name) {
   var token = Utilities.getUuid() + "." + Utilities.getUuid();
@@ -148,7 +178,7 @@ function setPin_(data) {
     if (!u) return { error: "user_not_found" };
     if (u.pin_hash) return { error: "pin_already_set" };
     setPinFields_(name, data.pin);
-    return { ok: true, name: name, token: createSession_(name) };
+    return { ok: true, name: name, token: createSession_(name), baseCurrency: userBaseCurrency_(u) };
   });
 }
 
@@ -172,8 +202,23 @@ function login_(data) {
         : { error: "wrong_pin" };
     }
     sbPatch_("users", "name=eq." + enc_(name), { fails: 0, lock_until: 0 });
-    return { ok: true, name: name, token: createSession_(name) };
+    return { ok: true, name: name, token: createSession_(name), baseCurrency: userBaseCurrency_(u) };
   });
+}
+
+function setBaseCurrency_(data) {
+  var me = requireSession_(data.token);
+  if (!me) return { error: "unauthorized" };
+  var currency = normCurrency_(data.currency);
+  if (!currency) return { error: "invalid_currency" };
+  sbPatch_("users", "name=eq." + enc_(me), { base_currency: currency });
+  return { ok: true, name: me, baseCurrency: currency };
+}
+
+function getBaseCurrency_(data) {
+  var me = requireSession_(data.token);
+  if (!me) return { error: "unauthorized" };
+  return { ok: true, name: me, baseCurrency: userBaseCurrency_(getUser_(me)) };
 }
 
 function logout_(data) {
@@ -221,7 +266,11 @@ function publicExpense_(e) {
   return {
     date: e.date, desc: e.description, amount: Number(e.amount), payer: e.payer,
     beneficiary: e.beneficiary, id: Number(e.id), category: e.category,
-    group: e.grp, type: e.type, ts: e.ts
+    group: e.grp, type: e.type, ts: e.ts,
+    currency: normCurrency_(e.currency) || "INR",
+    origAmount: e.orig_amount == null ? null : Number(e.orig_amount),
+    fxRate: e.fx_rate == null ? null : Number(e.fx_rate),
+    fxSource: e.fx_source || null, fxDate: e.fx_date || null
   };
 }
 
@@ -232,8 +281,9 @@ function getData_(data) {
   // Server-side filter: only transactions involving me.
   var rows = sbSelect_("expenses",
     "or=(payer.eq." + enc_(me) + ",beneficiary.eq." + enc_(me) + ")&select=*&order=id.asc");
+  var meUser = users.filter(function (u) { return u.name === me; })[0];
   return {
-    ok: true, me: me,
+    ok: true, me: me, baseCurrency: userBaseCurrency_(meUser),
     users: users.map(function (u) { return { name: u.name, upi: u.upi || null }; }),
     expenses: rows.map(publicExpense_)
   };
@@ -247,7 +297,7 @@ function validateRecord_(r, me, userNames) {
   var amt = Number(r.amount);
   if (!isFinite(amt) || amt === 0 || Math.abs(amt) > 10000000) return "invalid_amount";
   if (!isFinite(Number(r.id))) return "invalid_id";
-  return null;
+  return validateCurrencyFields_(r);
 }
 
 function addExpense_(data) {
@@ -273,7 +323,7 @@ function addExpense_(data) {
     existing.forEach(function (e) { existingIds[String(e.id)] = true; });
     var fresh = records.filter(function (r) { return !existingIds[String(r.id)]; })
       .map(function (r) {
-        return {
+        var rec = {
           id: Number(r.id), date: cleanStr_(r.date, 40),
           description: cleanStr_(r.desc, 200),
           amount: Math.round(Number(r.amount) * 100) / 100,
@@ -283,6 +333,9 @@ function addExpense_(data) {
           type: r.type === "settlement" ? "settlement" : "expense",
           ts: cleanStr_(r.ts, 40)
         };
+        var fx = currencyInsertFields_(r);
+        for (var k in fx) rec[k] = fx[k];
+        return rec;
       });
     if (fresh.length) {
       sbInsert_("expenses", fresh);
@@ -332,12 +385,23 @@ function editExpense_(data) {
     if (!isFinite(amount) || amount === 0 || Math.abs(amount) > 10000000) return { error: "invalid_amount" };
     var desc = cleanStr_(data.desc, 200).trim();
     if (!desc) return { error: "invalid_desc" };
-    sbPatch_("expenses", "id=eq." + enc_(Number(data.id)), {
+    var fxErr = validateCurrencyFields_(data);
+    if (fxErr) return { error: fxErr };
+    var patch = {
       description: desc, amount: Math.round(amount * 100) / 100,
       beneficiary: beneficiary,
       category: cleanStr_(data.category || rec.category, 60),
       grp: cleanStr_(data.group || rec.grp || "General", 80)
-    });
+    };
+    // Only touch FX columns the caller actually sent.
+    if (data.currency != null && data.currency !== "") patch.currency = normCurrency_(data.currency);
+    if ("origAmount" in data) patch.orig_amount = (data.origAmount == null || data.origAmount === "")
+      ? null : Math.round(Number(data.origAmount) * 100) / 100;
+    if ("fxRate" in data) patch.fx_rate = (data.fxRate == null || data.fxRate === "")
+      ? null : Number(data.fxRate);
+    if ("fxSource" in data) patch.fx_source = data.fxSource ? cleanStr_(data.fxSource, 40) : null;
+    if ("fxDate" in data) patch.fx_date = data.fxDate ? cleanStr_(data.fxDate, 20) : null;
+    sbPatch_("expenses", "id=eq." + enc_(Number(data.id)), patch);
     return { ok: true };
   });
 }
@@ -374,6 +438,8 @@ function register_(data) {
   var name = cleanStr_(data.name, 80).trim();
   var email = cleanStr_(data.email, 120).trim().toLowerCase();
   var upi = cleanStr_(data.upi, 80).trim();
+  var baseCurrency = data.baseCurrency ? normCurrency_(data.baseCurrency) : "INR";
+  if (!baseCurrency) return { error: "invalid_currency" };
   if (!name || !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) return { error: "invalid_user" };
   if (!validPin_(data.pin)) return { error: "invalid_pin" };
   return withLock_(function () {
@@ -385,10 +451,10 @@ function register_(data) {
     if (dup) return { error: "already_registered" };
     var salt = Utilities.getUuid();
     sbInsert_("users", [{
-      name: name, email: email, upi: upi,
+      name: name, email: email, upi: upi, base_currency: baseCurrency,
       pin_salt: salt, pin_hash: hashPin_(salt, data.pin), fails: 0, lock_until: 0
     }]);
-    return { ok: true, name: name, token: createSession_(name) };
+    return { ok: true, name: name, token: createSession_(name), baseCurrency: baseCurrency };
   });
 }
 

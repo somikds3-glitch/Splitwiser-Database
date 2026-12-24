@@ -843,6 +843,7 @@
             setStatus("Syncing...");
             const data = await api('data');
             authName = data.me;
+            if (data.baseCurrency) applyBackendBaseCurrency(data.baseCurrency);
             users = data.users || [];
             expenses = data.expenses || [];
             renderAll();
@@ -940,6 +941,7 @@
             try {
                 const out = await api(isNew ? 'set_pin' : 'login', { name, pin });
                 authToken = out.token; authName = out.name;
+                if (out.baseCurrency) applyBackendBaseCurrency(out.baseCurrency);
                 localStorage.setItem('sw_token', authToken);
                 localStorage.setItem('sw_name', authName);
                 document.getElementById('loginPin').value = '';
@@ -973,8 +975,9 @@
             if(pin!==document.getElementById('joinPin2').value.trim()) return showErr('PINs do not match.');
             const btn=document.getElementById('joinBtn'); btn.disabled=true; btn.textContent='Joining...';
             try{
-                const out=await api('register',{name,email,upi,pin});
+                const out=await api('register',{name,email,upi,pin,baseCurrency:baseCurrency()});
                 authToken=out.token; authName=out.name;
+                if (out.baseCurrency) applyBackendBaseCurrency(out.baseCurrency);
                 localStorage.setItem('sw_token',authToken); localStorage.setItem('sw_name',authName);
                 document.getElementById('loginOverlay').style.display='none';
                 await refreshData(true);
@@ -1134,9 +1137,10 @@
             const [s,en] = periodRange(period, ref);
             return t >= s && t < en;
         }
-        // Base currency ("My currency"): device-local, INR by default so
-        // existing users see no change. Amounts are stored unitless in
-        // this currency; changing it relabels, it does not convert old data.
+        // Base currency ("My currency"): stored per user in the backend
+        // (users.base_currency, INR by default) and cached in localStorage.
+        // Backend value wins on login/refresh. Amounts are stored converted
+        // into this currency; changing it relabels, it does not convert old data.
         const CURR_CODES = ['INR','USD','EUR','GBP','THB','AED','SGD','JPY','AUD','CAD','CHF','CNY','HKD','MYR','IDR','VND','LKR','NPR','BDT'];
         const CURR_SYM = {INR:'₹',USD:'$',EUR:'€',GBP:'£',THB:'฿',AED:'د.إ',SGD:'S$',JPY:'¥',AUD:'A$',CAD:'C$',CHF:'CHF ',CNY:'¥',HKD:'HK$',MYR:'RM',IDR:'Rp',VND:'₫',LKR:'Rs',NPR:'Rs',BDT:'৳'};
         const CURR_LOCALE = {INR:'en-IN',AUD:'en-AU',USD:'en-US',GBP:'en-GB',EUR:'en-IE',SGD:'en-SG',CAD:'en-CA',NZD:'en-NZ'};
@@ -1163,16 +1167,26 @@
                 if (document.activeElement !== sel) sel.value = code;
             }
             const note = document.getElementById('baseCurrNote');
-            if (note) note.textContent = 'Balances & amounts are shown and saved in ' + code + ' (' + sym.trim() + ') on this device.';
+            if (note) note.textContent = 'Balances & amounts are shown and saved in ' + code + ' (' + sym.trim() + '), saved to your account.';
             const set = (id, txt) => { const el=document.getElementById(id); if (el) el.textContent = txt; };
             set('editAmountLabel', "This person's share (" + sym.trim() + ' ' + code + ')');
             set('recAmountLabel', 'Amount (' + sym.trim() + ' ' + code + ')');
             if (typeof updateBillCurrLabels === 'function') updateBillCurrLabels();
         }
-        function onBaseCurrency(){
+        function applyBackendBaseCurrency(code){
+            // Backend is source of truth; ignore anything not a known code.
+            if (!code || !CURR_SYM[code]) return;
+            try { localStorage.setItem('sw_base_currency', code); } catch(e){}
+            renderBaseCurrency();
+        }
+        async function onBaseCurrency(){
             const sel = document.getElementById('baseCurrCode'); if (!sel) return;
             try { localStorage.setItem('sw_base_currency', sel.value); } catch(e){}
             renderBaseCurrency();
+            if (authToken) {
+                try { await api('set_base_currency', { currency: sel.value }); }
+                catch(e){ if (e.message !== 'unauthorized') alert('Currency saved on this device only — could not save to your account: ' + e.message); }
+            }
             if (typeof renderTripCurrency === 'function') renderTripCurrency();
             if (typeof renderSelectedPeople === 'function') renderSelectedPeople();
             if (typeof validateMath === 'function') validateMath();
@@ -1287,7 +1301,7 @@
         // Guarantees sum(records) === total, including the payer's own share.
         // =====================================================================
         function buildExpenseRecords(opts) {
-            // opts: {desc,total,payer,category,group,ts,beneficiaries:[names],mode,custom:{name:val},installments}
+            // opts: {desc,total,payer,category,group,ts,beneficiaries:[names],mode,custom:{name:val},installments,fx:{code,rate,source,date}}
             const N = Math.max(1, parseInt(opts.installments || 1, 10));
             const recordsAll = [];
             for (let m = 0; m < N; m++) {
@@ -1317,26 +1331,28 @@
                     const amt = Math.round(debts[b]*100)/100;
                     assigned += amt;
                     if (Math.abs(amt) > 0.01) {
-                        recordsAll.push(mkRec(stamp, label, amt, opts.payer, b, opts.category, opts.group, ts));
+                        recordsAll.push(mkRec(stamp, label, amt, opts.payer, b, opts.category, opts.group, ts,
+                            opts.fx ? currencyFields(opts.fx, amt / (Number(opts.fx.rate) || 1)) : null));
                     }
                 });
                 // payer's own share = remainder, stored as a self-record (neutral to debts, counted in spend)
                 const selfShare = Math.round((slice - assigned)*100)/100;
                 if (Math.abs(selfShare) > 0.01) {
-                    recordsAll.push(mkRec(stamp, label, selfShare, opts.payer, opts.payer, opts.category, opts.group, ts));
+                    recordsAll.push(mkRec(stamp, label, selfShare, opts.payer, opts.payer, opts.category, opts.group, ts,
+                        opts.fx ? currencyFields(opts.fx, selfShare / (Number(opts.fx.rate) || 1)) : null));
                 }
             }
             return recordsAll;
         }
-        function mkRec(stamp, desc, amount, payer, beneficiary, category, group, ts) {
-            return {
+        function mkRec(stamp, desc, amount, payer, beneficiary, category, group, ts, fx) {
+            return Object.assign({
                 id: stamp + Math.random(),
                 desc, amount, payer, beneficiary,
                 category, group,
                 type: 'expense',
                 ts,
                 date: new Date(ts).toLocaleDateString()
-            };
+            }, fx || currencyFields(null, amount));
         }
 
         // =====================================================================
@@ -1377,6 +1393,20 @@
             const c = rawGroupCurrency(group);
             return (c && c.code && c.code !== base && Number(c.rate) > 0 && (c.base || 'INR') === base)
                 ? c : {code:base, rate:1, base};
+        }
+        // Structured FX fields sent to the backend per record, alongside the
+        // converted base-currency amount and the description tag. orig is
+        // this record's share in the trip currency (not the whole total).
+        function currencyFields(c, orig){
+            if (!c) c = {code: baseCurrency(), rate: 1};
+            const converted = c.code !== baseCurrency();
+            return {
+                currency: c.code,
+                origAmount: Math.round((Number(orig) || 0) * 100) / 100,
+                fxRate: Number(c.rate) || 1,
+                fxSource: converted ? (c.source === 'ECB' ? 'ECB' : 'Group-agreed') : '',
+                fxDate: converted ? (c.date || '') : ''
+            };
         }
         function currTag(c, orig){
             if (!c || c.code === baseCurrency()) return '';
@@ -1641,6 +1671,7 @@
             const records = buildExpenseRecords({
                 desc: desc + currTag(curr, origTotal), total, payer, category, group, ts,
                 beneficiaries: Array.from(selectedUsers),
+                fx: curr,
                 mode: splitMode, custom: (splitMode==='amount' && curr.rate!==1) ? Object.fromEntries(Object.entries(readCustom()).map(([k,v])=>[k, v*curr.rate])) : readCustom(), installments
             });
             if (!setBusy('saveBtn', true)) return;
@@ -1793,15 +1824,22 @@
             if (!document.getElementById('editBeneficiary').value) { alert('Search and select who this share is for.'); return; }
             if (!setBusy('editSaveBtn', true)) return;
             const id = parseFloat(document.getElementById('editId').value);
+            const rec = expenses.find(e => String(e.id) === String(id));
+            const newAmount = parseFloat(document.getElementById('editAmount').value);
+            const fxPayload = (rec && rec.currency) ? {
+                currency: rec.currency,
+                origAmount: rec.fxRate ? Math.round(newAmount / Number(rec.fxRate) * 100) / 100 : rec.origAmount,
+                fxRate: rec.fxRate, fxSource: rec.fxSource || '', fxDate: rec.fxDate || ''
+            } : {};
             try {
-                await api('edit_expense', {
+                await api('edit_expense', Object.assign({
                     id,
                     desc: document.getElementById('editDesc').value.trim(),
-                    amount: parseFloat(document.getElementById('editAmount').value),
+                    amount: newAmount,
                     category: document.getElementById('editCategory').value,
                     group: document.getElementById('editGroup').value.trim() || 'General',
                     beneficiary: document.getElementById('editBeneficiary').value
-                });
+                }, fxPayload));
             } catch (e) {
                 setBusy('editSaveBtn', false);
                 if (e.message !== 'unauthorized') alert("Could not save edit: " + e.message);
@@ -1972,7 +2010,7 @@
             const stamp=Date.now(), ts=billDateVal?new Date(billDateVal+'T12:00:00').toISOString():new Date().toISOString();
             const bcurr=groupCurrency(billGroup);
             const records=Object.keys(totals).filter(p=>totals[p]>0.005)
-              .map(p=>mkRec(stamp,desc+currTag(bcurr,grand),Math.round(totals[p]*bcurr.rate*100)/100,effectiveBillPayer(),p,'Food & Dining',billGroup,ts));
+              .map(p=>mkRec(stamp,desc+currTag(bcurr,grand),Math.round(totals[p]*bcurr.rate*100)/100,effectiveBillPayer(),p,'Food & Dining',billGroup,ts,currencyFields(bcurr,totals[p])));
             if(!records.length){ alert('Nothing to save.'); return; }
             if(!setBusy('billSaveBtn',true)) return;
             try{
@@ -2164,7 +2202,9 @@
                 payer: from, beneficiary: to,
                 category: 'Other', group: group,
                 type: 'settlement',
-                ts: new Date(stamp).toISOString(), date: new Date(stamp).toLocaleDateString()
+                ts: new Date(stamp).toISOString(), date: new Date(stamp).toLocaleDateString(),
+                currency: baseCurrency(), origAmount: Math.round(amount*100)/100,
+                fxRate: 1, fxSource: '', fxDate: ''
             };
             try {
                 await api('add_expense', { records: [record] });
@@ -2430,8 +2470,10 @@
                 else actionText = `${esc(e.payer)} paid for ${esc(e.beneficiary)}`;
                 const t = expTs(e); const dateStr = t ? t.toLocaleDateString('en-IN',{day:'numeric',month:'short'}) : (e.date||'');
                 const catPill = settlement ? '<span class="pill">settlement</span>' : `<span class="pill" style="background:${CAT_COLORS[expCat(e)]}22;color:${CAT_COLORS[expCat(e)]}">${esc(expCat(e))}</span>`;
+                const fxPill = (e.currency && e.origAmount != null && (e.currency !== baseCurrency() || (e.fxRate && Number(e.fxRate) !== 1)))
+                    ? `<span class="pill" title="Original amount and exchange rate">${esc(e.currency)} ${esc(String(Math.round(Number(e.origAmount)*100)/100))}${e.fxRate ? ' @' + esc(String(e.fxRate)) : ''}${e.fxSource ? ' ' + esc(e.fxSource) : ''}${e.fxDate ? ' ' + esc(e.fxDate) : ''}</span>` : '';
                 return `<div class="hist-row" style="padding:14px 0;border-bottom:1px solid #eee;display:flex;justify-content:space-between;align-items:center;gap:10px;">
-                    <div style="min-width:0;"><div style="font-weight:600;color:#1f2937;display:flex;gap:6px;align-items:center;flex-wrap:wrap;">${esc(e.desc)} ${catPill}</div>
+                    <div style="min-width:0;"><div style="font-weight:600;color:#1f2937;display:flex;gap:6px;align-items:center;flex-wrap:wrap;">${esc(e.desc)} ${catPill} ${fxPill}</div>
                     <div class="muted-note">${actionText} • ${dateStr}</div></div>
                     <div style="text-align:right;white-space:nowrap;"><div style="font-weight:700;">${fmt(amt)}</div>
                     <div style="margin-top:6px;">${e.payer===authName ? `${settlement?'':`<button class="btn-edit" onclick="openEdit(${e.id})">Edit</button>`}<button class="btn-delete" onclick="deleteExpense(${e.id})">Delete</button>` : ''}</div></div>
