@@ -523,6 +523,15 @@
             <button onclick="logout()" class="btn btn-sm" style="background:#374151;color:#fff;margin-top:10px;">Log out</button>
             <button onclick="openModal('changePinModal')" class="btn btn-sm" style="background:#374151;color:#fff;margin-top:10px;">Change PIN</button>
             <button id="adminBtn" onclick="openAdmin()" class="btn btn-sm" style="background:#7c2d12;color:#fff;margin-top:10px;display:none;">👑 Admin: reset PIN</button>
+            <div style="margin-top:12px;border-top:1px solid #374151;padding-top:10px;">
+                <label class="field" style="color:#9ca3af;">Trip currency <span id="tripCurrGroup" style="font-weight:400;"></span></label>
+                <div style="display:flex;gap:8px;align-items:center;">
+                    <select id="tripCurrCode" onchange="onTripCurrCode()" style="background:#374151;color:#fff;border:none;margin:0;flex:1;"><option value="INR">INR</option><option value="USD">USD</option><option value="EUR">EUR</option><option value="GBP">GBP</option><option value="THB">THB</option><option value="AED">AED</option><option value="SGD">SGD</option><option value="JPY">JPY</option><option value="AUD">AUD</option><option value="CAD">CAD</option><option value="CHF">CHF</option><option value="CNY">CNY</option><option value="HKD">HKD</option><option value="MYR">MYR</option><option value="IDR">IDR</option><option value="VND">VND</option><option value="LKR">LKR</option><option value="NPR">NPR</option><option value="BDT">BDT</option></select>
+                    <input type="number" id="tripCurrRate" step="any" min="0" placeholder="1 unit = ₹" onchange="onTripCurrRate()" style="background:#374151;color:#fff;border:none;margin:0;flex:1;">
+                    <button onclick="fetchEcbRate()" id="tripCurrFetch" class="btn btn-sm" style="background:#374151;color:#fff;margin:0;">Fetch ECB rate</button>
+                </div>
+                <div id="tripCurrReceipt" style="font-size:12px;color:#9ca3af;margin-top:6px;"></div>
+            </div>
         </div>
 
         <!-- =========================================================== -->
@@ -534,8 +543,9 @@
                 <input type="text" id="desc" placeholder="Description (e.g. Group Dinner or Refund)">
                 <div style="display: flex; gap: 10px;">
                     <div style="flex:1">
-                        <label class="field">Total (₹)</label>
-                        <input type="number" id="totalAmount" placeholder="0.00" oninput="scheduleValidateMath()">
+                        <label class="field" id="totalLabel">Total (₹)</label>
+                        <input type="number" id="totalAmount" placeholder="0.00" oninput="scheduleValidateMath();updateCurrPreview()">
+                        <div id="currPreview" class="muted-note"></div>
                     </div>
                     <div style="flex:1">
                         <label class="field">Paid by</label>
@@ -552,7 +562,7 @@
                     </div>
                     <div style="flex:1">
                         <label class="field">Group / trip <span id="groupHint" class="muted-note" style="font-weight:400;"></span></label>
-                        <input list="groupList" id="groupInput" placeholder="General" value="General">
+                        <input list="groupList" id="groupInput" placeholder="General" value="General" oninput="rafOnce('tripCurr',renderTripCurrency)">
                         <datalist id="groupList"></datalist>
                     </div>
                 </div>
@@ -603,7 +613,7 @@
                 <input type="search" id="billPayerSearch" class="people-search" placeholder="Search payer name…" autocomplete="off" autocapitalize="words" oninput="rafOnce('billPayerResults',renderBillPayerResults)">
                 <div id="billPayerResults" class="people-results"></div>
                 <div style="display:flex;gap:10px;margin-top:12px;">
-                    <div style="flex:1"><label class="field">Group / trip</label><input list="groupList" id="billGroup" placeholder="General" value="General"></div>
+                    <div style="flex:1"><label class="field">Group / trip</label><input list="groupList" id="billGroup" placeholder="General" value="General" oninput="rafOnce('billTotals',renderBillTotals)"></div>
                     <div style="flex:1"><label class="field">Date</label><input type="date" id="billDate"></div>
                 </div>
                 <div id="billItems" style="margin-top:10px;"></div>
@@ -1092,6 +1102,7 @@
             if (hint) hint.textContent = (g && g !== 'All') ? '(from filter — editable)' : '';
             const bg = document.getElementById('billGroup');
             if (bg && (force || document.activeElement !== bg)) bg.value = (g && g !== 'All') ? g : 'General';
+            if (typeof renderTripCurrency === 'function') renderTripCurrency();
         }
 
         // =====================================================================
@@ -1299,6 +1310,86 @@
         function currentGroup() { const g=document.getElementById('groupSelect'); return g ? g.value : 'All'; }
         function currentMe() { return authName || ''; }
 
+
+        // =====================================================================
+        // TRIP CURRENCY — per group/trip, set once (device-local). Expenses
+        // are always saved in INR; the original amount/rate/source travel in
+        // the description tag, e.g. [THB 1200 @2.7275 ECB 2026-12-23].
+        // =====================================================================
+        const CURR_SYM = {INR:'₹',USD:'$',EUR:'€',GBP:'£',THB:'฿',AED:'د.إ',SGD:'S$',JPY:'¥',AUD:'A$',CAD:'C$',CHF:'CHF ',CNY:'¥',HKD:'HK$',MYR:'RM',IDR:'Rp',VND:'₫',LKR:'Rs',NPR:'Rs',BDT:'৳'};
+        const ECB_LINK = 'https://www.ecb.europa.eu/stats/policy_and_exchange_rates/euro_reference_exchange_rates/html/index.en.html';
+        function groupCurrencies(){ try { return JSON.parse(localStorage.getItem('sw_group_currency') || '{}'); } catch(e){ return {}; } }
+        function formGroup(){ const el=document.getElementById('groupInput'); return ((el && el.value) || 'General').trim() || 'General'; }
+        function groupCurrency(group){
+            const c = groupCurrencies()[group];
+            return (c && c.code && c.code !== 'INR' && Number(c.rate) > 0) ? c : {code:'INR', rate:1};
+        }
+        function currTag(c, orig){
+            if (!c || c.code === 'INR') return '';
+            const src = c.source === 'ECB' ? 'ECB' : 'Group-agreed';
+            return ` [${c.code} ${Math.round(orig*100)/100} @${c.rate} ${src}${c.date ? ' ' + c.date : ''}]`;
+        }
+        function saveGroupCurrency(group, c){
+            const all = groupCurrencies();
+            if (!c || c.code === 'INR') delete all[group]; else all[group] = c;
+            try { localStorage.setItem('sw_group_currency', JSON.stringify(all)); } catch(e){}
+        }
+        function renderTripCurrency(){
+            const codeEl=document.getElementById('tripCurrCode'); if(!codeEl) return;
+            const group=formGroup(), c=groupCurrency(group);
+            const gEl=document.getElementById('tripCurrGroup'); if(gEl) gEl.textContent='for “'+group+'”';
+            if (document.activeElement !== codeEl) codeEl.value=c.code;
+            const rateEl=document.getElementById('tripCurrRate');
+            if (rateEl && document.activeElement !== rateEl) rateEl.value = c.code==='INR' ? '' : c.rate;
+            const r=document.getElementById('tripCurrReceipt');
+            if (r) {
+                if (c.code==='INR') r.innerHTML='INR — no conversion. Pick a currency for a trip group.';
+                else if (c.source==='ECB') r.innerHTML=`Rate receipt: 1 ${esc(c.code)} = ₹${esc(String(c.rate))} · ECB reference via Frankfurter · ${esc(c.date||'')} · <a href="${esc(c.link||'')}" target="_blank" rel="noopener" style="color:#93c5fd;">rate data</a> · <a href="${ECB_LINK}" target="_blank" rel="noopener" style="color:#93c5fd;">ECB source</a>`;
+                else r.innerHTML=`Rate receipt: 1 ${esc(c.code)} = ₹${esc(String(c.rate))} · Group-agreed rate set by ${esc(c.setBy||'you')}${c.date?' · '+esc(c.date):''}`;
+            }
+            const lbl=document.getElementById('totalLabel');
+            if (lbl) lbl.textContent = c.code==='INR' ? 'Total (₹)' : `Total (${CURR_SYM[c.code]||''} ${c.code})`;
+            updateCurrPreview();
+        }
+        function updateCurrPreview(){
+            const el=document.getElementById('currPreview'); if(!el) return;
+            const c=groupCurrency(formGroup());
+            const v=parseFloat((document.getElementById('totalAmount')||{}).value);
+            el.textContent = (c.code!=='INR' && v) ? `= ₹${(Math.round(v*c.rate*100)/100).toLocaleString('en-IN')} @ ${c.rate}` : '';
+        }
+        function onTripCurrCode(){
+            const code=document.getElementById('tripCurrCode').value, group=formGroup();
+            if (code==='INR'){ saveGroupCurrency(group,null); renderTripCurrency(); return; }
+            const rate=parseFloat(document.getElementById('tripCurrRate').value);
+            if (rate>0) saveGroupCurrency(group,{code,rate,source:'Group-agreed',date:new Date().toISOString().slice(0,10),setBy:authName||''});
+            renderTripCurrency();
+            const r=document.getElementById('tripCurrReceipt');
+            if (!(rate>0) && r) r.textContent='Now fetch the ECB rate, or type your group-agreed rate (1 '+code+' = ₹…).';
+        }
+        function onTripCurrRate(){
+            const code=document.getElementById('tripCurrCode').value;
+            const rate=parseFloat(document.getElementById('tripCurrRate').value);
+            if (code==='INR') return;
+            if (!(rate>0)){ alert('Enter a rate greater than 0 (1 '+code+' = ₹…).'); renderTripCurrency(); return; }
+            saveGroupCurrency(formGroup(),{code,rate,source:'Group-agreed',date:new Date().toISOString().slice(0,10),setBy:authName||''});
+            renderTripCurrency();
+        }
+        async function fetchEcbRate(){
+            const code=document.getElementById('tripCurrCode').value;
+            if (code==='INR'){ alert('INR needs no conversion — pick a trip currency first.'); return; }
+            const link='https://api.frankfurter.dev/v1/latest?base='+code+'&symbols=INR';
+            const btn=document.getElementById('tripCurrFetch'); if(btn){ btn.disabled=true; btn.textContent='Fetching…'; }
+            try {
+                const res=await fetch(link); if(!res.ok) throw new Error('HTTP '+res.status);
+                const data=await res.json();
+                const rate=data && data.rates && Number(data.rates.INR);
+                if (!(rate>0)) throw new Error('No INR rate returned for '+code);
+                saveGroupCurrency(formGroup(),{code,rate,source:'ECB',date:data.date||new Date().toISOString().slice(0,10),link,setBy:authName||''});
+                renderTripCurrency();
+            } catch(e){ alert('Could not fetch ECB rate: '+e.message+'. You can type a group-agreed rate instead.'); }
+            finally { if(btn){ btn.disabled=false; btn.textContent='Fetch ECB rate'; } }
+        }
+
         // =====================================================================
         // PEOPLE SEARCH PICKER — search-as-you-type, never lists everyone.
         // Case-insensitive fuzzy match: substring first, then subsequence
@@ -1435,7 +1526,8 @@
         }
         function validateMath() {
             const bar = document.getElementById('mathBar');
-            const total = parseFloat(document.getElementById('totalAmount').value) || 0;
+            const currRate = groupCurrency(formGroup()).rate;
+            const total = (parseFloat(document.getElementById('totalAmount').value) || 0) * currRate;
             const btn = document.getElementById('saveBtn');
             renderExpenseSummary(total);
             if (selectedUsers.size === 0 || total === 0) { bar.style.display = 'none'; return true; }
@@ -1454,9 +1546,9 @@
             if (!valid) { bar.className='validation-bar val-error'; bar.innerText="❌ Enter a number for each selected person"; btn.disabled=true; return false; }
 
             if (splitMode === 'amount') {
-                const diff = total - sum;
-                if (Math.abs(diff) < 0.1) { bar.className='validation-bar val-success'; bar.innerText=`✅ Perfect match (${fmt(sum)})`; btn.disabled=false; return true; }
-                bar.className='validation-bar val-error'; bar.innerText=`❌ Sum is ${fmt(sum)}. Need ${fmt(total)}`; btn.disabled=true; return false;
+                const diff = total - sum * currRate;
+                if (Math.abs(diff) < 0.1) { bar.className='validation-bar val-success'; bar.innerText=`✅ Perfect match (${fmt(sum * currRate)})`; btn.disabled=false; return true; }
+                bar.className='validation-bar val-error'; bar.innerText=`❌ Sum is ${fmt(sum * currRate)}. Need ${fmt(total)}`; btn.disabled=true; return false;
             }
             if (splitMode === 'percent') {
                 if (Math.abs(100 - sum) < 0.1) { bar.className='validation-bar val-success'; bar.innerText="✅ Total is 100%"; btn.disabled=false; return true; }
@@ -1470,21 +1562,23 @@
 
         async function addExpense() {
             const desc = document.getElementById('desc').value.trim();
-            const total = parseFloat(document.getElementById('totalAmount').value);
+            const origTotal = parseFloat(document.getElementById('totalAmount').value);
             const payer = effectiveExpensePayer();
             const category = document.getElementById('categorySelect').value;
             const group = (document.getElementById('groupInput').value || 'General').trim() || 'General';
             const dateVal = document.getElementById('expenseDate').value;
             const installments = Math.max(1, parseInt(document.getElementById('installments').value || '1', 10));
 
-            if (!desc || !total || payer === "Loading..." || !payer || selectedUsers.size === 0) { alert("Please fill description, amount, payer and at least one person."); return; }
+            if (!desc || !origTotal || payer === "Loading..." || !payer || selectedUsers.size === 0) { alert("Please fill description, amount, payer and at least one person."); return; }
+            const curr = groupCurrency(group);
+            const total = Math.round(origTotal * curr.rate * 100) / 100;
             if (splitMode !== 'equal' && !validateMath()) { alert("Please fix the split math first."); return; }
 
             const ts = dateVal ? new Date(dateVal + 'T12:00:00').toISOString() : new Date().toISOString();
             const records = buildExpenseRecords({
-                desc, total, payer, category, group, ts,
+                desc: desc + currTag(curr, origTotal), total, payer, category, group, ts,
                 beneficiaries: Array.from(selectedUsers),
-                mode: splitMode, custom: readCustom(), installments
+                mode: splitMode, custom: (splitMode==='amount' && curr.rate!==1) ? Object.fromEntries(Object.entries(readCustom()).map(([k,v])=>[k, v*curr.rate])) : readCustom(), installments
             });
             if (!setBusy('saveBtn', true)) return;
             try {
@@ -1504,7 +1598,7 @@
                 `*🧾 EXPENSE RECEIPT*\n` +
                 `---------------------------------\n` +
                 `*Status:* ${statusType}\n\n` +
-                `*Item:* ${desc}\n` +
+                `*Item:* ${desc}${currTag(curr, origTotal)}\n` +
                 `*Amount:* ${fmt0(displayTotal)}\n` +
                 `*Category:* ${category}\n` +
                 `*Group:* ${group}\n` +
@@ -1518,7 +1612,7 @@
 
             // reset form
             document.getElementById('desc').value = '';
-            document.getElementById('totalAmount').value = '';
+            document.getElementById('totalAmount').value = ''; updateCurrPreview();
             document.getElementById('installments').value = '1';
             selectedUsers.clear(); if (payer) selectedUsers.add(payer);
             customValues = {};
@@ -1786,7 +1880,9 @@
             const payer=effectiveBillPayer();
             const rows=Object.keys(totals).sort((a,b)=>totals[b]-totals[a])
               .map(p=>`<div class="dash-row"><span>${p===payer ? esc(p)+(p===authName?' (you)':'')+' — own share' : esc(p)+(p===authName?' (you)':'')+' owes '+esc(payer)+(payer===authName?' (you)':'')}</span><span style="font-weight:700;">${fmt(totals[p])}</span></div>`).join('');
-            box.innerHTML=`<div class="muted-note">Paid by <b>${esc(effectiveBillPayer())}</b> · Items ${fmt(itemsTotal)}${discount>0?' − discount '+fmt(discount):''} + tax/service ${fmt(tax+service)} = <b>${fmt(grand)}</b></div>${rows}`;
+            const bc=groupCurrency(((document.getElementById('billGroup')||{}).value||'General').trim()||'General');
+            const convNote = bc.code!=='INR' ? `<div class="muted-note">${esc(bc.code)} ${Math.round(grand*100)/100} = <b>${fmt(Math.round(grand*bc.rate*100)/100)}</b> @ ${bc.rate} (${bc.source==='ECB'?'ECB':'Group-agreed'}${bc.date?' '+esc(bc.date):''}) — saved in ₹</div>` : '';
+            box.innerHTML=`<div class="muted-note">Paid by <b>${esc(effectiveBillPayer())}</b> · Items ${fmt(itemsTotal)}${discount>0?' − discount '+fmt(discount):''} + tax/service ${fmt(tax+service)} = <b>${fmt(grand)}</b></div>${convNote}${rows}`;
         }
         async function saveBillSplit(){
             if(!authName){ alert('Log in first.'); return; }
@@ -1803,13 +1899,14 @@
             const billGroup=(document.getElementById('billGroup').value||'General').trim()||'General';
             const billDateVal=document.getElementById('billDate').value;
             const stamp=Date.now(), ts=billDateVal?new Date(billDateVal+'T12:00:00').toISOString():new Date().toISOString();
+            const bcurr=groupCurrency(billGroup);
             const records=Object.keys(totals).filter(p=>totals[p]>0.005)
-              .map(p=>mkRec(stamp,desc,Math.round(totals[p]*100)/100,effectiveBillPayer(),p,'Food & Dining',billGroup,ts));
+              .map(p=>mkRec(stamp,desc+currTag(bcurr,grand),Math.round(totals[p]*bcurr.rate*100)/100,effectiveBillPayer(),p,'Food & Dining',billGroup,ts));
             if(!records.length){ alert('Nothing to save.'); return; }
             if(!setBusy('billSaveBtn',true)) return;
             try{
                 await api('add_expense',{records});
-                alert('Bill split saved: '+fmt(grand)+' across '+records.length+' people.');
+                alert('Bill split saved: '+fmt(Math.round(grand*bcurr.rate*100)/100)+(bcurr.code!=='INR'?' ('+bcurr.code+' '+Math.round(grand*100)/100+' @ '+bcurr.rate+')':'')+' across '+records.length+' people.');
                 billItems=[]; billImage=null; billPayer='';
                 document.getElementById('billPhoto').value=''; document.getElementById('billPreview').style.display='none';
                 document.getElementById('billDesc').value=''; document.getElementById('billDiscount').value=0; document.getElementById('billTax').value=0; document.getElementById('billService').value=0;
