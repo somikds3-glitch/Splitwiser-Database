@@ -376,6 +376,22 @@
         /* Performance: flat, instant, no effects */
         *{animation:none!important;transition:none!important;box-shadow:none!important}
         html{scroll-behavior:auto}
+
+        /* Calculator */
+        .calc-wrap{display:flex;gap:8px;align-items:stretch}
+        .calc-wrap>input{flex:1;min-width:0}
+        .calc-btn{flex:0 0 48px;border:1px solid var(--hairline);background:#f5f5f7;border-radius:12px;font-size:20px;cursor:pointer;font-family:inherit;padding:0}
+        .calc-btn:active{background:#e8e8ed}
+        #calcModal{z-index:1300}
+        #calcDisplay{background:#f5f5f7;border-radius:16px;padding:18px 16px;min-height:76px;text-align:right;overflow-x:auto;white-space:nowrap}
+        #calcExpr{font-size:30px;font-weight:600;letter-spacing:-.01em;color:var(--text)}
+        #calcPreview{font-size:16px;color:var(--muted);min-height:22px;margin-top:4px}
+        .calc-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-top:16px}
+        .calc-key{border:none;background:#f5f5f7;color:var(--text);border-radius:16px;min-height:60px;font-size:24px;font-weight:500;cursor:pointer;font-family:inherit;padding:0}
+        .calc-key:active{background:#e8e8ed}
+        .calc-key.op{background:#e8f1fc;color:var(--primary-dark);font-weight:600}
+        .calc-key.eq{background:var(--primary-dark);color:#fff;font-weight:700}
+        .calc-key.wide{grid-column:span 2}
 </style>
 </head>
 <body>
@@ -400,7 +416,7 @@
             <label class="field">Description</label>
             <input type="text" id="editDesc">
             <label class="field" id="editAmountLabel">This person's share (₹)</label>
-            <input type="number" id="editAmount">
+            <div class="calc-wrap"><input type="number" id="editAmount"><button type="button" class="calc-btn" aria-label="Calculator" title="Calculator" onclick="openCalc('editAmount')">🧮</button></div>
             <label class="field">Category</label>
             <select id="editCategory"></select>
             <label class="field">Group / trip</label>
@@ -465,6 +481,39 @@
             <div id="adminTargetResults" class="people-results"></div>
             <button onclick="adminReset()" id="adminResetBtn" class="btn btn-primary" style="margin-top:10px;">Reset their PIN</button>
             <button onclick="closeModal('adminModal')" class="btn btn-ghost" style="margin-top:5px;">Cancel</button>
+        </div>
+    </div>
+
+    <!-- ===== Calculator modal ===== -->
+    <div id="calcModal" class="modal-overlay">
+        <div class="modal-box" role="dialog" aria-modal="true" aria-label="Calculator">
+            <div style="font-size:1.2rem;font-weight:800;margin-bottom:14px;">🧮 Calculator</div>
+            <div id="calcDisplay"><div id="calcExpr">0</div><div id="calcPreview"></div></div>
+            <div class="calc-grid">
+                    <button type="button" class="calc-key op" onclick="calcClear()">C</button>
+                    <button type="button" class="calc-key op" onclick="calcKey('(')">(</button>
+                    <button type="button" class="calc-key op" onclick="calcKey(')')">)</button>
+                    <button type="button" class="calc-key op" onclick="calcKey('÷')">÷</button>
+                    <button type="button" class="calc-key " onclick="calcKey('7')">7</button>
+                    <button type="button" class="calc-key " onclick="calcKey('8')">8</button>
+                    <button type="button" class="calc-key " onclick="calcKey('9')">9</button>
+                    <button type="button" class="calc-key op" onclick="calcKey('×')">×</button>
+                    <button type="button" class="calc-key " onclick="calcKey('4')">4</button>
+                    <button type="button" class="calc-key " onclick="calcKey('5')">5</button>
+                    <button type="button" class="calc-key " onclick="calcKey('6')">6</button>
+                    <button type="button" class="calc-key op" onclick="calcKey('-')">−</button>
+                    <button type="button" class="calc-key " onclick="calcKey('1')">1</button>
+                    <button type="button" class="calc-key " onclick="calcKey('2')">2</button>
+                    <button type="button" class="calc-key " onclick="calcKey('3')">3</button>
+                    <button type="button" class="calc-key op" onclick="calcKey('+')">+</button>
+                    <button type="button" class="calc-key op" onclick="calcKey('%')">%</button>
+                    <button type="button" class="calc-key " onclick="calcKey('0')">0</button>
+                    <button type="button" class="calc-key " onclick="calcKey('.')">.</button>
+                    <button type="button" class="calc-key op" onclick="calcBack()">⌫</button>
+                    <button type="button" class="calc-key eq wide" onclick="calcEquals()">=</button>
+            </div>
+            <button onclick="calcUse()" id="calcUseBtn" class="btn btn-primary" style="margin-top:16px;">Use result</button>
+            <button onclick="closeCalc()" class="btn btn-ghost" style="margin-top:5px;">Cancel</button>
         </div>
     </div>
 
@@ -549,7 +598,7 @@
                 <div style="display: flex; gap: 10px;">
                     <div style="flex:1">
                         <label class="field" id="totalLabel">Total (₹)</label>
-                        <input type="number" id="totalAmount" placeholder="0.00" oninput="scheduleValidateMath();updateCurrPreview()">
+                        <div class="calc-wrap"><input type="number" id="totalAmount" placeholder="0.00" oninput="scheduleValidateMath();updateCurrPreview()"><button type="button" class="calc-btn" aria-label="Calculator" title="Calculator" onclick="openCalc('totalAmount')">🧮</button></div>
                         <div id="currPreview" class="muted-note"></div>
                     </div>
                     <div style="flex:1">
@@ -627,9 +676,9 @@
                 <button onclick="addBillItem()" class="btn btn-sm" style="margin-top:6px;">+ Add item manually</button>
                 <button onclick="applySamePeopleAllItems()" class="btn btn-sm" style="margin-top:6px;">Same people for all items</button>
                 <div style="display:flex;gap:10px;margin-top:12px;">
-                    <div style="flex:1"><label class="field" id="billDiscountLabel">Discount (₹)</label><input type="number" id="billDiscount" value="0" min="0" step="0.01" oninput="scheduleBillTotals()"></div>
-                    <div style="flex:1"><label class="field" id="billTaxLabel">Tax (₹)</label><input type="number" id="billTax" value="0" min="0" step="0.01" oninput="scheduleBillTotals()"></div>
-                    <div style="flex:1"><label class="field" id="billServiceLabel">Service (₹)</label><input type="number" id="billService" value="0" min="0" step="0.01" oninput="scheduleBillTotals()"></div>
+                    <div style="flex:1"><label class="field" id="billDiscountLabel">Discount (₹)</label><div class="calc-wrap"><input type="number" id="billDiscount" value="0" min="0" step="0.01" oninput="scheduleBillTotals()"><button type="button" class="calc-btn" aria-label="Calculator" title="Calculator" onclick="openCalc('billDiscount')">🧮</button></div></div>
+                    <div style="flex:1"><label class="field" id="billTaxLabel">Tax (₹)</label><div class="calc-wrap"><input type="number" id="billTax" value="0" min="0" step="0.01" oninput="scheduleBillTotals()"><button type="button" class="calc-btn" aria-label="Calculator" title="Calculator" onclick="openCalc('billTax')">🧮</button></div></div>
+                    <div style="flex:1"><label class="field" id="billServiceLabel">Service (₹)</label><div class="calc-wrap"><input type="number" id="billService" value="0" min="0" step="0.01" oninput="scheduleBillTotals()"><button type="button" class="calc-btn" aria-label="Calculator" title="Calculator" onclick="openCalc('billService')">🧮</button></div></div>
                 </div>
                 <p class="muted-note">Discount, tax + service are split proportionally to each person's item subtotal.</p>
                 <div id="billTotals" style="margin-top:10px;"></div>
@@ -643,7 +692,7 @@
                 <p class="muted-note" style="margin-bottom:12px;">⚠ Saved on <b>this device only</b> — if you change phones, re-add them there or they stop. They auto-post once each month when the app is opened on this device. The total is split only among the people you add below — nobody else is added.</p>
                 <input type="text" id="recDesc" placeholder="e.g. Flat rent">
                 <div style="display:flex; gap:10px;">
-                    <div style="flex:1"><label class="field" id="recAmountLabel">Amount (₹)</label><input type="number" id="recAmount" placeholder="0.00"></div>
+                    <div style="flex:1"><label class="field" id="recAmountLabel">Amount (₹)</label><div class="calc-wrap"><input type="number" id="recAmount" placeholder="0.00"><button type="button" class="calc-btn" aria-label="Calculator" title="Calculator" onclick="openCalc('recAmount')">🧮</button></div></div>
                     <div style="flex:1"><label class="field">Day of month</label><input type="number" id="recDay" value="1" min="1" max="28"></div>
                 </div>
                 <div style="display:flex; gap:10px;">
@@ -773,6 +822,11 @@
                 </div>
                 <div id="tripCurrReceipt" style="font-size:12px;color:var(--muted);margin-top:6px;"></div>
             </div>
+            </div>
+            <div class="card">
+                <div class="card-header">🧮 Calculator</div>
+                <p class="muted-note" style="margin:8px 0 12px;">Quick maths for splits, tips and conversions. Also available beside amount fields.</p>
+                <button onclick="openCalcStandalone()" class="btn btn-sm" style="background:#f5f5f7;color:var(--text);margin-top:4px;">Open calculator</button>
             </div>
             <div class="card">
                 <div class="card-header">🔐 Account</div>
@@ -2004,7 +2058,7 @@
                 <div style="display:flex;gap:8px;">
                   <input type="text" value="${esc(it.name)}" placeholder="Item name" oninput="billItemField(${i},'name',this.value)" style="flex:2;">
                   <input type="number" value="${it.qty}" min="1" step="1" oninput="billItemField(${i},'qty',this.value)" style="flex:0.6;" aria-label="Qty">
-                  <input type="number" value="${it.price}" min="0" step="0.01" oninput="billItemField(${i},'price',this.value)" style="flex:1;" aria-label="Price">
+                  <input type="number" value="${it.price}" min="0" step="0.01" oninput="billItemField(${i},'price',this.value)" style="flex:1;min-width:0;" aria-label="Price"><button type="button" class="calc-btn" style="flex:0 0 44px;" aria-label="Calculator for item price" title="Calculator" onclick="openCalcBillItem(${i})">🧮</button>
                   <button class="btn-delete" onclick="deleteBillItem(${i})">Delete</button>
                 </div>
                 <div style="margin:8px 0 6px;font-weight:700;">Shared by</div><div class="muted-note" style="margin:0 0 6px;">Search and add who shared this item. Qty × price = line total.</div>
@@ -2595,6 +2649,144 @@
         }
         function esc(s){ return String(s==null?'':s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'); }
         function encJs(s){ return String(s==null?'':s).replace(/\\/g,'\\\\').replace(/'/g,"\\'"); }
+
+        // =====================================================================
+        // CALCULATOR — safe parser, no eval
+        // =====================================================================
+        let calcExprStr='', calcTargetId=null, calcBillIndex=null, calcJustEq=false;
+        function calcTokenize(str){
+            const t=[]; let i=0;
+            while(i<str.length){
+                const c=str[i];
+                if(c===' '){i++;continue;}
+                if(/[0-9.]/.test(c)){ let j=i,dots=0; while(j<str.length&&/[0-9.]/.test(str[j])){ if(str[j]==='.')dots++; j++; }
+                    if(dots>1) throw new Error('Invalid number');
+                    const v=parseFloat(str.slice(i,j)); if(!isFinite(v)) throw new Error('Invalid number');
+                    t.push({t:'num',v}); i=j; continue; }
+                if('+-×÷%()'.includes(c)){ t.push({t:c}); i++; continue; }
+                throw new Error('Invalid character');
+            }
+            return t;
+        }
+        function calcEvaluate(str){
+            const toks=calcTokenize(String(str||'').replace(/\*/g,'×').replace(/\//g,'÷'));
+            if(!toks.length) throw new Error('Enter an expression');
+            let pos=0;
+            const peek=()=>toks[pos], next=()=>toks[pos++];
+            const plain=n=>n.pct?n.v/100:n.v;
+            function parseExpr(){
+                let left=parseTerm();
+                while(peek()&&(peek().t==='+'||peek().t==='-')){
+                    const op=next().t, right=parseTerm(), lv=plain(left);
+                    const rv=right.pct ? lv*right.v/100 : right.v; // 100+10% = 110
+                    left={v:op==='+'?lv+rv:lv-rv,pct:false};
+                }
+                return left;
+            }
+            function parseTerm(){
+                let left=parseFactor();
+                for(;;){
+                    const p=peek();
+                    if(p&&(p.t==='×'||p.t==='÷')){
+                        next(); const right=parseFactor(), lv=plain(left), rv=plain(right);
+                        if(p.t==='÷'&&rv===0) throw new Error('Cannot divide by zero');
+                        left={v:p.t==='×'?lv*rv:lv/rv,pct:false};
+                    } else if(p&&(p.t==='('||p.t==='num')){ // implicit multiplication 2(3+1)
+                        const right=parseFactor(); left={v:plain(left)*plain(right),pct:false};
+                    } else break;
+                }
+                return left;
+            }
+            function parseFactor(){
+                let node;
+                const p=peek();
+                if(!p) throw new Error('Incomplete expression');
+                if(p.t==='+'||p.t==='-'){ next(); const inner=parseFactor(); node={v:p.t==='-'?-inner.v:inner.v,pct:inner.pct}; }
+                else if(p.t==='num'){ next(); node={v:p.v,pct:false}; }
+                else if(p.t==='('){ next(); const inner=parseExpr(); if(!peek()||peek().t!==')') throw new Error('Missing closing bracket'); next(); node={v:plain(inner),pct:false}; }
+                else throw new Error('Incomplete expression');
+                while(peek()&&peek().t==='%'){ next(); node={v:node.pct?node.v/100:node.v,pct:true}; }
+                return node;
+            }
+            const result=plain(parseExpr());
+            if(pos!==toks.length) throw new Error('Invalid expression');
+            if(!isFinite(result)) throw new Error('Result too large');
+            return result;
+        }
+        function calcFmt(n){
+            const r=Math.round(n*100)/100;
+            return String(Object.is(r,-0)?0:r);
+        }
+        function calcRender(){
+            const e=document.getElementById('calcExpr'), pv=document.getElementById('calcPreview');
+            if(!e) return;
+            e.textContent=calcExprStr||'0';
+            if(!calcExprStr){ pv.textContent=''; return; }
+            try{ pv.textContent='= '+calcFmt(calcEvaluate(calcExprStr)); }
+            catch(err){ pv.textContent=err.message==='Cannot divide by zero'?err.message:''; }
+        }
+        function calcSeed(val){
+            const n=parseFloat(val);
+            calcExprStr=(val!==''&&val!=null&&isFinite(n)&&n!==0)?String(n):'';
+            calcJustEq=false; calcRender();
+        }
+        function openCalc(targetId){
+            calcTargetId=targetId||null; calcBillIndex=null;
+            const el=targetId?document.getElementById(targetId):null;
+            document.getElementById('calcUseBtn').textContent=targetId?'Use result':'Copy result';
+            openModal('calcModal'); calcSeed(el?el.value:'');
+        }
+        function openCalcBillItem(i){
+            calcTargetId=null; calcBillIndex=i;
+            document.getElementById('calcUseBtn').textContent='Use result';
+            openModal('calcModal'); calcSeed(billItems[i]?billItems[i].price:'');
+        }
+        function openCalcStandalone(){ openCalc(null); }
+        function closeCalc(){ closeModal('calcModal'); calcTargetId=null; calcBillIndex=null; }
+        function calcKey(k){
+            if(calcJustEq&&/[0-9.(]/.test(k)) calcExprStr='';
+            calcJustEq=false;
+            if(calcExprStr.length>=80) return;
+            calcExprStr+=k; calcRender();
+        }
+        function calcClear(){ calcExprStr=''; calcJustEq=false; calcRender(); }
+        function calcBack(){ calcExprStr=calcExprStr.slice(0,-1); calcJustEq=false; calcRender(); }
+        function calcEquals(){
+            try{ calcExprStr=calcFmt(calcEvaluate(calcExprStr)); calcJustEq=true; calcRender(); }
+            catch(err){ document.getElementById('calcPreview').textContent=err.message; }
+        }
+        function calcUse(){
+            let result;
+            try{ result=Math.round(calcEvaluate(calcExprStr)*100)/100; }
+            catch(err){ document.getElementById('calcPreview').textContent=err.message; return; }
+            const val=String(Object.is(result,-0)?0:result);
+            if(calcBillIndex!=null&&billItems[calcBillIndex]){
+                billItemField(calcBillIndex,'price',val); renderBillItems();
+            } else if(calcTargetId){
+                const el=document.getElementById(calcTargetId);
+                if(el){ el.value=val; el.dispatchEvent(new Event('input',{bubbles:true})); el.dispatchEvent(new Event('change',{bubbles:true})); }
+            } else {
+                try{ navigator.clipboard.writeText(val); }catch(e){}
+                document.getElementById('calcPreview').textContent='Copied '+val;
+                calcExprStr=val; calcJustEq=true; calcRender();
+                document.getElementById('calcPreview').textContent='Copied '+val;
+                return;
+            }
+            closeCalc();
+        }
+        document.addEventListener('keydown',function(e){
+            const m=document.getElementById('calcModal');
+            if(!m||m.style.display!=='flex') return;
+            const k=e.key;
+            if(/^[0-9.+\-%()]$/.test(k)){ e.preventDefault(); calcKey(k); }
+            else if(k==='*'||k==='x'||k==='X'){ e.preventDefault(); calcKey('×'); }
+            else if(k==='/'){ e.preventDefault(); calcKey('÷'); }
+            else if(k==='Enter'||k==='='){ e.preventDefault(); calcEquals(); }
+            else if(k==='Backspace'){ e.preventDefault(); calcBack(); }
+            else if(k==='Escape'){ e.preventDefault(); closeCalc(); }
+            else if(k==='Delete'){ e.preventDefault(); calcClear(); }
+        });
+
         function openModal(id){ document.getElementById(id).style.display='flex'; }
         function closeModal(id){ document.getElementById(id).style.display='none'; }
         function copyField(id, msg){ const el=document.getElementById(id); el.select(); el.setSelectionRange(0,99999); try{navigator.clipboard.writeText(el.value);}catch(e){} alert(msg||'Copied!'); }
@@ -2607,7 +2799,7 @@
             computeBalances, simplifyDebts, periodTotals, categoryTotals, monthlySeries,
             personStats, buildExpenseRecords, expTs, expCat, expGroup, expType, inGroup,
             startOfWeek, startOfMonth, startOfYear, addMonths, periodRange, inPeriod, userNames,
-            syncFormGroup, baseCurrency, fmt, fmt0, fmtCode, groupCurrency, currTag
+            syncFormGroup, baseCurrency, fmt, fmt0, fmtCode, groupCurrency, currTag, calcEvaluate
         };
 
         renderBaseCurrency();
