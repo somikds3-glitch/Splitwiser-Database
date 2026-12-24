@@ -1326,7 +1326,7 @@
         }
         function personChipHTML(name, removeCall, locked, prefix) {
             return `<div class="person-chip"><span class="chip-name">${prefix ? esc(prefix) : ''}${esc(name)}${name === authName ? ' (you)' : ''}</span>` +
-                (locked ? '<span class="chip-locked">payer</span>'
+                ((locked || !removeCall) ? (locked ? '<span class="chip-locked">payer</span>' : '')
                         : `<button type="button" class="chip-remove" aria-label="Remove ${esc(name)}" onclick="${removeCall(name)}">×</button>`) +
                 '</div>';
         }
