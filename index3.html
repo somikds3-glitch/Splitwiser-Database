@@ -1561,8 +1561,8 @@
         // DELETE / UNDO / EDIT  (operates on an expense "event": same stamp group)
         // =====================================================================
         async function deleteExpense(id) {
-            const rec = expenses.find(e => e.id === id);
-            if (!rec) return;
+            const rec = expenses.find(e => String(e.id) === String(id));
+            if (!rec) { alert('Entry not found — refresh and try again.'); return; }
             if (rec.payer !== authName) { alert("Only the person who paid can delete this."); return; }
             const stamp = Math.floor(rec.id);
             const removed = expenses.filter(e => Math.floor(e.id) === stamp);
@@ -1597,7 +1597,7 @@
         function hideSnack() { document.getElementById('snackbar').style.display='none'; lastDeleted=null; }
 
         function openEdit(id) {
-            const rec = expenses.find(e => e.id === id); if (!rec) return;
+            const rec = expenses.find(e => String(e.id) === String(id)); if (!rec) { alert('Entry not found — refresh and try again.'); return; }
             if (rec.payer !== authName) { alert("Only the person who paid can edit this."); return; }
             document.getElementById('editId').value = id;
             document.getElementById('editDesc').value = rec.desc;
