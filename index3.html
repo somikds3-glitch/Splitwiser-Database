@@ -1031,7 +1031,7 @@
                 <div style="display:flex;gap:8px;align-items:center;">
                     <select id="tripCurrCode" onchange="onTripCurrCode()" style="background:var(--fill,#EFEFEF);color:#262626;border:none;margin:0;flex:1;"><option value="INR">INR</option><option value="USD">USD</option><option value="EUR">EUR</option><option value="GBP">GBP</option><option value="THB">THB</option><option value="AED">AED</option><option value="SGD">SGD</option><option value="JPY">JPY</option><option value="AUD">AUD</option><option value="CAD">CAD</option><option value="CHF">CHF</option><option value="CNY">CNY</option><option value="HKD">HKD</option><option value="MYR">MYR</option><option value="IDR">IDR</option><option value="VND">VND</option><option value="LKR">LKR</option><option value="NPR">NPR</option><option value="BDT">BDT</option></select>
                     <input type="number" id="tripCurrRate" step="any" min="0" placeholder="1 unit = base" onchange="onTripCurrRate()" style="background:var(--fill,#EFEFEF);color:#262626;border:none;margin:0;flex:1;">
-                    <button onclick="fetchEcbRate()" id="tripCurrFetch" class="btn btn-sm" style="background:var(--fill,#EFEFEF);color:#262626;margin:0;">Fetch ECB rate</button>
+                    <button onclick="fetchEcbRate()" id="tripCurrFetch" class="btn btn-sm" style="background:var(--fill,#EFEFEF);color:#262626;margin:0;">Fetch live rate</button>
                 </div>
                 <div id="tripCurrReceipt" style="font-size:12px;color:var(--muted);margin-top:6px;"></div>
             </div>
@@ -1729,13 +1729,13 @@
                 currency: c.code,
                 origAmount: Math.round((Number(orig) || 0) * 100) / 100,
                 fxRate: Number(c.rate) || 1,
-                fxSource: converted ? (c.source === 'ECB' ? 'ECB' : 'Group-agreed') : '',
+                fxSource: converted ? (c.source || 'Group-agreed') : '',
                 fxDate: converted ? (c.date || '') : ''
             };
         }
         function currTag(c, orig){
             if (!c || c.code === baseCurrency()) return '';
-            const src = c.source === 'ECB' ? 'ECB' : 'Group-agreed';
+            const src = c.source || 'Group-agreed';
             return ` [${c.code} ${Math.round(orig*100)/100} @${c.rate} ${c.base || baseCurrency()} ${src}${c.date ? ' ' + c.date : ''}]`;
         }
         function saveGroupCurrency(group, c){
@@ -1760,7 +1760,7 @@
             if (r) {
                 if (stale) r.textContent='Saved '+raw.code+' rate was against '+(raw.base||'INR')+', not '+base+' — fetch or type a new rate. No conversion until then.';
                 else if (c.code===base) r.textContent=base+' — no conversion. Pick a currency for a trip group.';
-                else if (c.source==='ECB') r.innerHTML=`Rate receipt: 1 ${esc(c.code)} = ${esc(baseSym().trim())}${esc(String(c.rate))} ${esc(base)} · ECB reference via Frankfurter · ${esc(c.date||'')} · <a href="${esc(c.link||'')}" target="_blank" rel="noopener" style="color:#93c5fd;">rate data</a> · <a href="${ECB_LINK}" target="_blank" rel="noopener" style="color:#93c5fd;">ECB source</a>`;
+                else if (c.source && c.source!=='Group-agreed') r.innerHTML=`Rate receipt: 1 ${esc(c.code)} = ${esc(baseSym().trim())}${esc(String(c.rate))} ${esc(base)} · ${esc(c.source)} · ${esc(c.date||'')} · <a href="${esc(c.link||'')}" target="_blank" rel="noopener" style="color:#93c5fd;">rate data</a>${c.source==='ECB' ? ` · <a href="${ECB_LINK}" target="_blank" rel="noopener" style="color:#93c5fd;">ECB source</a>` : ''}`;
                 else r.innerHTML=`Rate receipt: 1 ${esc(c.code)} = ${esc(baseSym().trim())}${esc(String(c.rate))} ${esc(base)} · Group-agreed rate set by ${esc(c.setBy||'you')}${c.date?' · '+esc(c.date):''}`;
             }
             const lbl=document.getElementById('totalLabel');
@@ -1782,7 +1782,7 @@
             if (rate>0) saveGroupCurrency(group,{code,rate,source:'Group-agreed',date:new Date().toISOString().slice(0,10),setBy:authName||''});
             renderTripCurrency();
             const r=document.getElementById('tripCurrReceipt');
-            if (!(rate>0) && r) r.textContent='Now fetch the ECB rate, or type your group-agreed rate (1 '+code+' = '+baseSym().trim()+' … '+baseCurrency()+').';
+            if (!(rate>0) && r) r.textContent='Now fetch the live rate, or type your group-agreed rate (1 '+code+' = '+baseSym().trim()+' … '+baseCurrency()+').';
         }
         function onTripCurrRate(){
             const code=document.getElementById('tripCurrCode').value;
@@ -1792,20 +1792,38 @@
             saveGroupCurrency(formGroup(),{code,rate,source:'Group-agreed',date:new Date().toISOString().slice(0,10),setBy:authName||''});
             renderTripCurrency();
         }
+        // ECB (via Frankfurter) only publishes these of our currencies;
+        // AED/VND/LKR/NPR/BDT are NOT in ECB data, so asking Frankfurter
+        // for them returns HTTP 404. For those, fall back to a daily
+        // central-bank-blend feed and label the source honestly.
+        const ECB_SUPPORTED = new Set(['INR','USD','EUR','GBP','THB','SGD','JPY','AUD','CAD','CHF','CNY','HKD','MYR','IDR']);
         async function fetchEcbRate(){
             const code=document.getElementById('tripCurrCode').value, base=baseCurrency();
             if (code===base){ alert(base+' is your currency — no conversion needed. Pick a trip currency first.'); return; }
-            const link='https://api.frankfurter.dev/v1/latest?base='+code+'&symbols='+base;
             const btn=document.getElementById('tripCurrFetch'); if(btn){ btn.disabled=true; btn.textContent='Fetching…'; }
             try {
-                const res=await fetch(link); if(!res.ok) throw new Error('HTTP '+res.status);
-                const data=await res.json();
-                const rate=data && data.rates && Number(data.rates[base]);
+                let rate, date, link, source;
+                if (ECB_SUPPORTED.has(code) && ECB_SUPPORTED.has(base)) {
+                    link='https://api.frankfurter.dev/v1/latest?base='+code+'&symbols='+base;
+                    const res=await fetch(link); if(!res.ok) throw new Error('HTTP '+res.status);
+                    const data=await res.json();
+                    rate=data && data.rates && Number(data.rates[base]);
+                    date=data && data.date; source='ECB';
+                } else {
+                    // Daily rates vs USD, blended from central banks/official
+                    // sources, quoted directly against the trip currency.
+                    link='https://open-rates.currencyfreaks.com/rates?base='+code;
+                    const res=await fetch(link); if(!res.ok) throw new Error('HTTP '+res.status);
+                    const data=await res.json();
+                    rate=Number(data && data.rates && data.rates[base]);
+                    if (rate>0) rate=Math.round(rate*1e6)/1e6;
+                    date=data && data.date; source='Central-bank blend';
+                }
                 if (!(rate>0)) throw new Error('No '+base+' rate returned for '+code);
-                saveGroupCurrency(formGroup(),{code,rate,source:'ECB',date:data.date||new Date().toISOString().slice(0,10),link,setBy:authName||''});
+                saveGroupCurrency(formGroup(),{code,rate,source,date:date||new Date().toISOString().slice(0,10),link,setBy:authName||''});
                 renderTripCurrency();
-            } catch(e){ alert('Could not fetch ECB rate: '+e.message+'. You can type a group-agreed rate instead.'); }
-            finally { if(btn){ btn.disabled=false; btn.textContent='Fetch ECB rate'; } }
+            } catch(e){ alert('Could not fetch live rate: '+e.message+'. You can type a group-agreed rate instead.'); }
+            finally { if(btn){ btn.disabled=false; btn.textContent='Fetch live rate'; } }
         }
 
         // =====================================================================
@@ -2315,7 +2333,7 @@
             const bc=groupCurrency(((document.getElementById('billGroup')||{}).value||'General').trim()||'General');
             const rows=Object.keys(totals).sort((a,b)=>totals[b]-totals[a])
               .map(p=>`<div class="dash-row"><span>${p===payer ? esc(p)+(p===authName?' (you)':'')+' — own share' : esc(p)+(p===authName?' (you)':'')+' owes '+esc(payer)+(payer===authName?' (you)':'')}</span><span style="font-weight:700;">${fmt(totals[p]*bc.rate)}</span></div>`).join('');
-            const convNote = bc.code!==baseCurrency() ? `<div class="muted-note">${esc(bc.code)} ${Math.round(grand*100)/100} = <b>${fmt(Math.round(grand*bc.rate*100)/100)}</b> @ ${bc.rate} (${bc.source==='ECB'?'ECB':'Group-agreed'}${bc.date?' '+esc(bc.date):''}) — saved in ${esc(baseCurrency())}</div>` : '';
+            const convNote = bc.code!==baseCurrency() ? `<div class="muted-note">${esc(bc.code)} ${Math.round(grand*100)/100} = <b>${fmt(Math.round(grand*bc.rate*100)/100)}</b> @ ${bc.rate} (${bc.source||'Group-agreed'}${bc.date?' '+esc(bc.date):''}) — saved in ${esc(baseCurrency())}</div>` : '';
             box.innerHTML=`<div class="muted-note">Paid by <b>${esc(effectiveBillPayer())}</b> · Items ${fmtCode(itemsTotal,bc.code)}${discount>0?' − discount '+fmtCode(discount,bc.code):''} + tax/service ${fmtCode(tax+service,bc.code)} = <b>${fmtCode(grand,bc.code)}</b></div>${convNote}${rows}`;
         }
         async function saveBillSplit(){
