@@ -910,7 +910,11 @@
                 <input type="file" id="billPhoto" accept="image/*" onchange="onBillPhoto(this)">
                 <img id="billPreview" alt="Bill preview" style="display:none;width:100%;border-radius:14px;margin:8px 0;">
                 <button onclick="scanBill()" id="billScanBtn" class="btn btn-sm" style="margin-top:4px;">Scan bill</button>
-                <span id="billStatus" class="muted-note" style="margin-left:8px;"></span>
+                <span id="billStatus" class="muted-note" style="margin-left:8px;" role="status" aria-live="polite"></span>
+                <div id="billScanActions" style="display:none;margin-top:8px;gap:8px;flex-wrap:wrap;">
+                    <button type="button" class="btn btn-sm" onclick="scanBill()">Try scanning again</button>
+                    <button type="button" class="btn btn-sm btn-ghost" onclick="enterBillManually()">Enter items manually</button>
+                </div>
                 <input type="text" id="billDesc" placeholder="Description (e.g. Bill split: Restaurant)" style="margin-top:12px;">
                 <label class="field" style="margin-top:12px;">Paid by</label>
                 <div class="selected-people" id="billPayerChip"></div>
@@ -2448,25 +2452,52 @@
                 alert('Could not read that photo. Try another image (JPG/PNG).');
             }
         }
+        function enterBillManually(){
+            if(!billItems.length) addBillItem();
+            const box=document.getElementById('billItems');
+            if(box) box.scrollIntoView({behavior:'smooth',block:'center'});
+            const first=box && box.querySelector('input');
+            if(first) setTimeout(()=>first.focus(),350);
+        }
         async function scanBill(){
             if(!authName){ alert('Log in first.'); return; }
             if(!billImage){ alert('Choose or take a bill photo first.'); return; }
             const btn=document.getElementById('billScanBtn'), st=document.getElementById('billStatus');
-            btn.disabled=true; st.textContent='Scanning…';
+            const actions=document.getElementById('billScanActions');
+            if(btn.disabled) return;
+            btn.disabled=true; btn.textContent='Reading bill…';
+            if(actions) actions.style.display='none';
+            // Backend auto-retries up to 3 attempts (>=4s apart). Never show
+            // raw API errors; keep photo + any entered data untouched.
+            st.textContent='Reading bill…';
+            const timers=[
+                setTimeout(()=>{ st.textContent='Reading bill… taking a little longer — retrying automatically if needed.'; },8000),
+                setTimeout(()=>{ st.textContent='Still reading bill… please keep this screen open.'; },20000)
+            ];
             try{
                 const out = await api('scan_bill', { imageBase64: billImage.base64, mimeType: billImage.mimeType });
                 const b = out.bill || {};
-                billItems = (b.items||[]).map(it=>{ const x={ name:String(it.name||'Item'), qty:Number(it.qty)||1, price:Number(it.price)||0, people:new Set(effectiveBillPayer()?[effectiveBillPayer()]:[]), shares:{}, pctCustom:false, touched:false }; billSharesEqual(x); return x; });
-                if(b.restaurant) document.getElementById('billDesc').value = 'Bill split: ' + b.restaurant;
-                document.getElementById('billDiscount').value = Math.abs(Number(b.discount)||0);
-                document.getElementById('billTax').value = Number(b.tax)||0;
-                document.getElementById('billService').value = Number(b.service)||0;
-                st.textContent = billItems.length ? ('Found '+billItems.length+' items — check them, add who shared each.') : 'No items found — add them manually.';
+                const found=(b.items||[]).map(it=>{ const x={ name:String(it.name||'Item'), qty:Number(it.qty)||1, price:Number(it.price)||0, people:new Set(effectiveBillPayer()?[effectiveBillPayer()]:[]), shares:{}, pctCustom:false, touched:false }; billSharesEqual(x); return x; });
+                if(found.length){
+                    billItems=found;
+                    if(b.restaurant) document.getElementById('billDesc').value = 'Bill split: ' + b.restaurant;
+                    document.getElementById('billDiscount').value = Math.abs(Number(b.discount)||0);
+                    document.getElementById('billTax').value = Number(b.tax)||0;
+                    document.getElementById('billService').value = Number(b.service)||0;
+                    st.textContent='Found '+billItems.length+' items — check them, add who shared each.';
+                }else{
+                    st.textContent='Couldn’t read items from that photo. Your photo is kept — try scanning again, or enter items manually.';
+                    if(actions) actions.style.display='flex';
+                }
                 renderBillItems();
             }catch(e){
-                st.textContent='';
-                alert(e.message==='gemini_not_configured' ? 'Bill scan is not configured yet (GEMINI_API_KEY missing). You can still add items manually.' : 'Scan failed: '+e.message);
-            }finally{ btn.disabled=false; }
+                console.warn('bill scan failed', e && e.message);
+                st.textContent='Couldn’t read the bill just now. Your photo and anything you entered are kept — try scanning again, or enter items manually.';
+                if(actions) actions.style.display='flex';
+            }finally{
+                timers.forEach(clearTimeout);
+                btn.disabled=false; btn.textContent='Scan bill';
+            }
         }
 
         // Line-item % split: default equal, editable % per sharer.
