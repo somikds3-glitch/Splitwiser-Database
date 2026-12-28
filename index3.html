@@ -891,7 +891,7 @@
             <div class="add-panel" id="addPanel-scan">
             <div class="card" id="billScanCard">
                 <div class="card-header">🧾 Scan bill — split by item</div>
-                <p class="muted-note" style="margin-bottom:12px;">Photograph the bill, check the line items, then search and add exactly who shared each item. Each item is split only among its added people — nobody else is added. Choose who paid below.</p>
+                <p class="muted-note" style="margin-bottom:12px;">Photograph the bill, check the line items, then search and add exactly who shared each item. Each item is split only among its added people — nobody else is added. Choose who paid below. The compressed bill photo is kept privately for 3 days so everyone in the split can view it, then deleted automatically.</p>
                 <input type="file" id="billPhoto" accept="image/*" onchange="onBillPhoto(this)">
                 <img id="billPreview" alt="Bill preview" style="display:none;width:100%;border-radius:14px;margin:8px 0;">
                 <button onclick="scanBill()" id="billScanBtn" class="btn btn-sm" style="margin-top:4px;">Scan bill</button>
@@ -2249,6 +2249,35 @@
             : '<div class="muted-note" style="padding:10px 0;">No transactions involving you in this group.</div>';
             openModal('groupDetailModal');
         }
+        // Bill photo: stored privately 3 days; backend issues a 10-min signed
+        // URL only if the logged-in user is involved in this split row.
+        function billImageExpiryText(m) {
+            const t = m && m.image ? new Date(m.image.expiresAt) : null;
+            return (t && isFinite(t)) ? t.toLocaleString('en-IN',{day:'numeric',month:'short',hour:'numeric',minute:'2-digit'}) : '';
+        }
+        function billImageHTML(rec, m) {
+            if (!m || !m.image) return '';
+            const exp = Date.parse(m.image.expiresAt);
+            if (!isFinite(exp) || exp <= Date.now())
+                return `<p class="muted-note" style="margin-top:10px;">📷 Bill photo deleted (kept for 3 days${billImageExpiryText(m) ? ', until ' + esc(billImageExpiryText(m)) : ''}).</p>`;
+            return `<div id="billImageBox" data-expense-id="${esc(String(rec.id))}" style="margin-top:12px;">
+                <div class="muted-note">📷 Loading bill photo…</div>
+                <div class="muted-note">Private to people in this split • deleted ${esc(billImageExpiryText(m))}</div></div>`;
+        }
+        async function loadBillImage(rec, m) {
+            if (!m || !m.image || Date.parse(m.image.expiresAt) <= Date.now()) return;
+            try {
+                const out = await api('get_bill_image', { expenseId: rec.id });
+                const box = document.getElementById('billImageBox');
+                if (!box || box.dataset.expenseId !== String(rec.id)) return; // modal moved on
+                box.innerHTML = `<a href="${esc(out.url)}" target="_blank" rel="noopener"><img src="${esc(out.url)}" alt="Bill photo" style="width:100%;border-radius:14px;display:block;"></a>
+                    <div class="muted-note" style="margin-top:6px;">📷 Bill photo • private to people in this split • deleted ${esc(billImageExpiryText(m))} • tap to enlarge</div>`;
+            } catch (e) {
+                const box = document.getElementById('billImageBox');
+                if (box && box.dataset.expenseId === String(rec.id))
+                    box.innerHTML = `<div class="muted-note">📷 Bill photo no longer available (kept for 3 days, then deleted).</div>`;
+            }
+        }
         function openBillDetail(id) {
             const rec = expenses.find(e => String(e.id) === String(id)); if (!rec) { alert('Entry not found — refresh and try again.'); return; }
             const me = currentMe();
@@ -2270,11 +2299,13 @@
                 box.innerHTML = `<div style="font-weight:700;">${esc(m.desc||rec.desc)}</div>
                     <div class="muted-note">Paid by ${esc(m.payer||rec.payer)} • ${esc(m.group||expGroup(rec))}${dateStr ? ' • ' + esc(dateStr) : ''}</div>
                     ${mine ? `<div style="font-weight:700;margin-top:8px;">Your share: ${fmtCode(mine.total,code)}${mine.name!==m.payer ? ' — you owe ' + esc(m.payer) : ' (you paid)'}</div>` : ''}
+                    ${billImageHTML(rec, m)}
                     <div style="margin-top:12px;">${items}</div>
                     <div class="muted-note" style="margin-top:10px;">Items ${fmtCode(m.itemsTotal,code)}${m.discount>0?' − discount '+fmtCode(m.discount,code):''} + tax ${fmtCode(m.tax,code)} + service ${fmtCode(m.service,code)} = <b>${fmtCode(m.grand,code)}</b></div>
                     <div style="margin-top:10px;">${people}</div>`;
             }
             openModal('billDetailModal');
+            if (m && m.kind === 'bill') loadBillImage(rec, m);
         }
         function openEdit(id) {
             const rec = expenses.find(e => String(e.id) === String(id)); if (!rec) { alert('Entry not found — refresh and try again.'); return; }
@@ -2345,18 +2376,62 @@
         // =====================================================================
         let billItems = []; // {name,qty,price,people:Set}
         let billPayer = ''; // '' = logged-in user
-        let billImage = null; // {base64,mimeType}
-        function onBillPhoto(input){
+        let billImage = null; // {base64,mimeType,size} — compressed JPEG
+        // Downscale to max 1600px and re-encode JPEG (~<700KB) before scan
+        // and storage: legible for OCR/viewing, tiny in the free bucket.
+        async function compressBillPhoto(file){
+            let bitmap = null;
+            try { bitmap = await createImageBitmap(file, { imageOrientation: 'from-image' }); }
+            catch (e) {
+                bitmap = await new Promise((resolve, reject) => {
+                    const url = URL.createObjectURL(file);
+                    const img = new Image();
+                    img.onload = () => { URL.revokeObjectURL(url); resolve(img); };
+                    img.onerror = () => { URL.revokeObjectURL(url); reject(new Error('bad_image')); };
+                    img.src = url;
+                });
+            }
+            const w0 = bitmap.width, h0 = bitmap.height;
+            if (!w0 || !h0) throw new Error('bad_image');
+            let scale = Math.min(1, 1600 / Math.max(w0, h0));
+            for (let attempt = 0; attempt < 4; attempt++) {
+                const canvas = document.createElement('canvas');
+                canvas.width = Math.max(1, Math.round(w0 * scale));
+                canvas.height = Math.max(1, Math.round(h0 * scale));
+                canvas.getContext('2d').drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+                const quality = [0.72, 0.6, 0.5, 0.42][attempt];
+                const blob = await new Promise(r => canvas.toBlob(r, 'image/jpeg', quality));
+                if (!blob) throw new Error('bad_image');
+                if (blob.size <= 700 * 1024 || attempt === 3) {
+                    if (bitmap.close) bitmap.close();
+                    const url = await new Promise((resolve, reject) => {
+                        const reader = new FileReader();
+                        reader.onload = () => resolve(reader.result);
+                        reader.onerror = reject;
+                        reader.readAsDataURL(blob);
+                    });
+                    return { url, base64: String(url).split(',')[1] || '',
+                             mimeType: 'image/jpeg', size: blob.size };
+                }
+                scale *= 0.8;
+            }
+            throw new Error('bad_image');
+        }
+        async function onBillPhoto(input){
             const f = input.files && input.files[0]; if(!f) return;
-            const reader = new FileReader();
-            reader.onload = () => {
-                const url = reader.result;
+            const st = document.getElementById('billStatus');
+            st.textContent = 'Compressing photo…';
+            try {
+                const compressed = await compressBillPhoto(f);
                 const img = document.getElementById('billPreview');
-                img.src = url; img.style.display='block';
-                billImage = { base64: String(url).split(',')[1]||'', mimeType: f.type||'image/jpeg' };
-                document.getElementById('billStatus').textContent = 'Photo ready — tap Scan bill.';
-            };
-            reader.readAsDataURL(f);
+                img.src = compressed.url; img.style.display='block';
+                billImage = compressed;
+                st.textContent = `Photo ready (${Math.max(1, Math.round(compressed.size/1024))} KB) — tap Scan bill. Kept privately 3 days after saving.`;
+            } catch (e) {
+                billImage = null;
+                st.textContent = '';
+                alert('Could not read that photo. Try another image (JPG/PNG).');
+            }
         }
         async function scanBill(){
             if(!authName){ alert('Log in first.'); return; }
@@ -2503,9 +2578,23 @@
               .map(p=>Object.assign(mkRec(stamp,desc+currTag(bcurr,grand),Math.round(totals[p]*bcurr.rate*100)/100,effectiveBillPayer(),p,'Food & Dining',billGroup,ts,currencyFields(bcurr,totals[p])),{meta:billMeta}));
             if(!records.length){ alert('Nothing to save.'); return; }
             if(!setBusy('billSaveBtn',true)) return;
+            let photoNote = '';
             try{
+                if (billImage) {
+                    // Upload first so meta.image (path/expiry) rides on every
+                    // split row. Photo failure must not lose the split.
+                    try {
+                        document.getElementById('billStatus').textContent = 'Uploading bill photo (kept 3 days)…';
+                        const up = await api('upload_bill_image', { stamp, imageBase64: billImage.base64, mimeType: billImage.mimeType });
+                        billMeta.image = up.image;
+                        photoNote = ' Bill photo kept privately for 3 days.';
+                    } catch (e) {
+                        if (e.message === 'unauthorized') throw e;
+                        photoNote = ' Bill photo could not be uploaded, split saved without it.';
+                    }
+                }
                 await api('add_expense',{records});
-                alert('Bill split saved: '+fmt(Math.round(grand*bcurr.rate*100)/100)+(bcurr.code!==baseCurrency()?' ('+bcurr.code+' '+Math.round(grand*100)/100+' @ '+bcurr.rate+' '+baseCurrency()+')':'')+' across '+records.length+' people.');
+                alert('Bill split saved: '+fmt(Math.round(grand*bcurr.rate*100)/100)+(bcurr.code!==baseCurrency()?' ('+bcurr.code+' '+Math.round(grand*100)/100+' @ '+bcurr.rate+' '+baseCurrency()+')':'')+' across '+records.length+' people.'+photoNote);
                 billItems=[]; billImage=null; billPayer='';
                 document.getElementById('billPhoto').value=''; document.getElementById('billPreview').style.display='none';
                 document.getElementById('billDesc').value=''; document.getElementById('billDiscount').value=0; document.getElementById('billTax').value=0; document.getElementById('billService').value=0;
