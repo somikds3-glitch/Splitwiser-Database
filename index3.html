@@ -756,7 +756,8 @@
             </div>
             <div id="joinWrap" style="display:none;margin-top:14px;border-top:1px solid #e5e7eb;padding-top:14px;">
                 <label class="field">Your full name</label><input id="joinName" placeholder="e.g. Priya Sharma">
-                <label class="field">Email</label><input id="joinEmail" type="email" placeholder="you@example.com">
+                <label class="field">Email (or phone below)</label><input id="joinEmail" type="email" placeholder="you@example.com">
+                <label class="field">WhatsApp phone (if no email)</label><input id="joinPhone" type="tel" inputmode="tel" placeholder="9876543210">
                 <label class="field">UPI ID (optional)</label><input id="joinUpi" placeholder="name@upi">
                 <label class="field">Set your PIN</label><input type="password" id="joinPin" inputmode="numeric" placeholder="4-8 digit PIN" maxlength="8">
                 <label class="field">Confirm PIN</label><input type="password" id="joinPin2" inputmode="numeric" placeholder="Repeat PIN" maxlength="8">
@@ -1051,7 +1052,8 @@
             <div class="card">
                 <div class="card-header">👥 Add / upgrade person</div>
                 <input type="text" id="newUserName" placeholder="Name">
-                <input type="email" id="newUserEmail" placeholder="Email ID">
+                <input type="email" id="newUserEmail" placeholder="Email ID (or phone below)">
+                <input type="tel" id="newUserPhone" inputmode="tel" placeholder="WhatsApp phone (if no email)">
                 <input type="text" id="newUserUpi" placeholder="UPI ID (optional, e.g. name@okhdfc)">
                 <button onclick="addOrUpgradeUser()" id="addUserBtn" class="btn btn-sm" style="margin-top:4px;">Add / upgrade</button>
                 <p class="muted-note" style="margin-top:8px;">A UPI ID lets others pay this person with one tap from the dashboard.</p>
@@ -1272,25 +1274,27 @@
         async function submitJoin(){
             const name=document.getElementById('joinName').value.trim();
             const email=document.getElementById('joinEmail').value.trim();
+            const phone=document.getElementById('joinPhone').value.trim();
             const upi=document.getElementById('joinUpi').value.trim();
             const pin=document.getElementById('joinPin').value.trim();
             const err=document.getElementById('joinError');
             const showErr=m=>{err.textContent=m;err.style.display='block';};
             if(!name) return showErr('Enter your name.');
-            if(!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) return showErr('Enter a valid email.');
+            if(email && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) return showErr('Enter a valid email.');
+            if(!email && phone.replace(/[^0-9]/g,'').length<10) return showErr('Enter an email, or a WhatsApp phone number.');
             if(!/^[0-9]{4,8}$/.test(pin)) return showErr('PIN must be 4-8 digits.');
             if(pin!==document.getElementById('joinPin2').value.trim()) return showErr('PINs do not match.');
             const btn=document.getElementById('joinBtn'); btn.disabled=true; btn.textContent='Joining...';
             try{
-                const out=await api('register',{name,email,upi,pin,baseCurrency:baseCurrency()});
+                const out=await api('register',{name,email,phone,upi,pin,baseCurrency:baseCurrency()});
                 authToken=out.token; authName=out.name;
                 if (out.baseCurrency) applyBackendBaseCurrency(out.baseCurrency);
                 localStorage.setItem('sw_token',authToken); localStorage.setItem('sw_name',authName);
                 document.getElementById('loginOverlay').style.display='none';
                 await refreshData(true);
             }catch(e){
-                if(e.message==='already_registered') showErr('That name or email is already registered. Log in instead.');
-                else if(e.message==='invalid_user') showErr('Check your name and email.');
+                if(e.message==='already_registered') showErr('That name, email or phone is already registered. Log in instead.');
+                else if(e.message==='invalid_user') showErr('Check your name and email/phone.');
                 else if(e.message==='invalid_pin') showErr('PIN must be 4-8 digits.');
                 else showErr('Could not join. Check your connection and try again.');
             }finally{btn.disabled=false;btn.textContent='Join & log in';}
@@ -2066,8 +2070,9 @@
         async function addOrUpgradeUser() {
             const name = document.getElementById('newUserName').value.trim();
             const email = document.getElementById('newUserEmail').value.trim().toLowerCase();
+            const phone = document.getElementById('newUserPhone').value.trim();
             const upi = document.getElementById('newUserUpi').value.trim();
-            if (!name || !email) { alert("⚠️ Please enter both name and email ID."); return; }
+            if (!name || (!email && phone.replace(/[^0-9]/g,'').length<10)) { alert("⚠️ Enter name plus email ID or WhatsApp phone."); return; }
             const existing = users.find(u => getUserName(u).toLowerCase() === name.toLowerCase());
             if (existing && getUserName(existing) !== authName) {
                 alert("Only " + getUserName(existing) + " can update their own email/UPI after logging in.");
@@ -2076,18 +2081,20 @@
             if (existing && !confirm(`'${name}' already exists. Update their email/UPI?`)) return;
             if (!setBusy('addUserBtn', true)) return;
             try {
-                const out = await api('add_user', { name, email, upi });
+                const out = await api('add_user', { name, email, phone, upi });
                 clearUserInputs();
                 await refreshData(false);
                 alert(out.created ? "✅ New user added. They set their own PIN on first login." : "✅ User updated.");
             } catch (e) {
                 if (e.message === 'email_in_use') alert("⛔ That email is already used by someone else.");
+                else if (e.message === 'phone_in_use') alert("⛔ That phone is already used by someone else.");
                 else if (e.message !== 'unauthorized') alert("Could not save user: " + e.message);
             } finally { setBusy('addUserBtn', false); }
         }
         function clearUserInputs() {
             document.getElementById('newUserName').value = '';
             document.getElementById('newUserEmail').value = '';
+            document.getElementById('newUserPhone').value = '';
             document.getElementById('newUserUpi').value = '';
         }
 
@@ -2626,11 +2633,23 @@
                 const text = val>0 ? `${esc(u)} owes you` : `You owe ${esc(u)}`;
                 let action = '';
                 if (val < 0) { const upi = upiFor(u); if (upi && baseCurrency()==='INR') action = `<a class="link-pay" target="_blank" rel="noopener" href="upi://pay?pa=${encodeURIComponent(upi)}&pn=${encodeURIComponent(u)}&am=${Math.abs(val).toFixed(2)}&cu=INR">Pay</a>`; }
-                else { action = `<a class="link-remind" target="_blank" rel="noopener" href="${remindLink(u, Math.abs(val))}">Remind</a>`; }
+                else { action = `<button class="link-remind" onclick="sendRemind('${esc(u).replace(/'/g,"\\'")}',${Math.abs(val)})">Remind</button>`; }
                 html += `<div class="dash-row"><span>${text}</span>
                     <span style="display:flex;gap:8px;align-items:center;"><span class="${cls}">${fmt(Math.abs(val))}</span>${action}</span></div>`;
             });
             box.innerHTML = html || '<div class="muted-note" style="text-align:center;padding:15px;">All settled up 🎉</div>';
+        }
+        async function sendRemind(name, amt) {
+            try {
+                const out = await api('send_reminder', { name });
+                if (out.channel === 'email') alert('Reminder emailed to ' + name + '.');
+                else if (out.channel === 'whatsapp_api') alert('WhatsApp reminder sent to ' + name + '.');
+                else if (out.url) window.open(out.url, '_blank', 'noopener');
+            } catch (e) {
+                if (e.message === 'nothing_owed') alert(name + ' does not owe you right now.');
+                else if (e.message === 'unknown_action') window.open(remindLink(name, amt||0), '_blank', 'noopener');
+                else alert('Could not send reminder: ' + e.message);
+            }
         }
         function remindLink(name, amt) {
             const me = currentMe(); const myUpi = upiFor(me);
