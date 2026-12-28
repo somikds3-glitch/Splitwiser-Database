@@ -2294,7 +2294,7 @@
             } else {
                 const code = m.currency || baseCurrency();
                 const mine = (m.perPerson||[]).find(p => p.name === me);
-                const items = m.items.map(it=>`<div class="dash-row"><span>${esc(it.name)} × ${esc(String(it.qty))}<br><span class="muted-note">Shared by: ${esc((it.sharedBy||[]).join(', '))}${me && (it.sharedBy||[]).includes(me) ? ' • includes you' : ''}</span></span><span style="font-weight:700;">${fmtCode(it.line,code)}</span></div>`).join('');
+                const items = m.items.map(it=>{ const sh=(Array.isArray(it.shares)&&it.shares.length)?it.shares.map(x=>x.name+' '+x.pct+'%').join(', '):(it.sharedBy||[]).join(', '); return `<div class="dash-row"><span>${esc(it.name)} × ${esc(String(it.qty))}<br><span class="muted-note">Shared by: ${esc(sh)}${me && (it.sharedBy||[]).includes(me) ? ' • includes you' : ''}</span></span><span style="font-weight:700;">${fmtCode(it.line,code)}</span></div>`; }).join('');
                 const people = (m.perPerson||[]).map(p=>`<div class="dash-row"><span>${esc(p.name)}${p.name===me?' (you)':''}${p.name===m.payer?' — own share':' owes '+esc(m.payer)}</span><span style="font-weight:700;">${fmtCode(p.total,code)}</span></div>`).join('');
                 box.innerHTML = `<div style="font-weight:700;">${esc(m.desc||rec.desc)}</div>
                     <div class="muted-note">Paid by ${esc(m.payer||rec.payer)} • ${esc(m.group||expGroup(rec))}${dateStr ? ' • ' + esc(dateStr) : ''}</div>
@@ -2374,7 +2374,7 @@
         // =====================================================================
         // BILL SCAN — item-level split (index3)
         // =====================================================================
-        let billItems = []; // {name,qty,price,people:Set}
+        let billItems = []; // {name,qty,price,people:Set,shares:{name:pct},pctCustom:bool}
         let billPayer = ''; // '' = logged-in user
         let billImage = null; // {base64,mimeType,size} — compressed JPEG
         // Downscale to max 1600px and re-encode JPEG (~<700KB) before scan
@@ -2441,7 +2441,7 @@
             try{
                 const out = await api('scan_bill', { imageBase64: billImage.base64, mimeType: billImage.mimeType });
                 const b = out.bill || {};
-                billItems = (b.items||[]).map(it=>({ name:String(it.name||'Item'), qty:Number(it.qty)||1, price:Number(it.price)||0, people:new Set(effectiveBillPayer()?[effectiveBillPayer()]:[]), touched:false }));
+                billItems = (b.items||[]).map(it=>{ const x={ name:String(it.name||'Item'), qty:Number(it.qty)||1, price:Number(it.price)||0, people:new Set(effectiveBillPayer()?[effectiveBillPayer()]:[]), shares:{}, pctCustom:false, touched:false }; billSharesEqual(x); return x; });
                 if(b.restaurant) document.getElementById('billDesc').value = 'Bill split: ' + b.restaurant;
                 document.getElementById('billDiscount').value = Math.abs(Number(b.discount)||0);
                 document.getElementById('billTax').value = Number(b.tax)||0;
@@ -2453,6 +2453,47 @@
                 alert(e.message==='gemini_not_configured' ? 'Bill scan is not configured yet (GEMINI_API_KEY missing). You can still add items manually.' : 'Scan failed: '+e.message);
             }finally{ btn.disabled=false; }
         }
+
+        // Line-item % split: default equal, editable % per sharer.
+        // Manual % edits kept as typed; save blocked unless total 100%.
+        function billSharesInit(it){
+            it.shares=it.shares||{};
+            [...it.people].forEach(n=>{ if(!(n in it.shares)) it.shares[n]=0; });
+            Object.keys(it.shares).forEach(n=>{ if(!it.people.has(n)) delete it.shares[n]; });
+            return it;
+        }
+        function billSharesEqual(it){
+            billSharesInit(it);
+            const people=[...it.people]; if(!people.length) return;
+            let assigned=0;
+            people.forEach((n,idx)=>{
+                if(idx===people.length-1){ it.shares[n]=Math.round((100-assigned)*100)/100; }
+                else { it.shares[n]=Math.round(100/people.length*100)/100; assigned+=it.shares[n]; }
+            });
+            it.pctCustom=false;
+        }
+        function billShareTotal(it){ billSharesInit(it); return [...it.people].reduce((a,n)=>a+(Number(it.shares[n])||0),0); }
+        function billShareValid(it){ return it.people.size>0 && Math.abs(billShareTotal(it)-100)<0.005; }
+        function setBillPct(i,name,val){ const it=billItems[i]; if(!it) return; billSharesInit(it); it.shares[name]=Math.max(0,Math.min(100,parseFloat(val)||0)); it.pctCustom=true; it.touched=true; renderBillShareRows(i); scheduleBillTotals(); }
+        function resetBillEqual(i){ const it=billItems[i]; if(!it) return; billSharesEqual(it); it.touched=true; renderBillItems(); }
+        function billShareRowsHTML(it,i){
+            billSharesInit(it);
+            const people=[...it.people]; if(!people.length) return '';
+            const line=(Number(it.qty)||0)*(Number(it.price)||0);
+            const total=billShareTotal(it), ok=billShareValid(it);
+            const rows=people.map(n=>{
+                const pct=Number(it.shares[n])||0;
+                return `<div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin-top:6px;">
+                  <span style="flex:1;min-width:90px;font-weight:600;">${esc(n)}</span>
+                  <span style="display:inline-flex;align-items:center;gap:2px;"><input type="number" value="${pct}" min="0" max="100" step="0.01" style="width:72px;" aria-label="Percent for ${esc(n)}" onchange="setBillPct(${i},'${encJs(n)}',this.value)">%</span>
+                  <span class="muted-note" style="min-width:64px;text-align:right;">${fmtCode(line*pct/100,groupCurrency(((document.getElementById('billGroup')||{}).value||'General').trim()||'General').code)}</span></div>`;
+            }).join('');
+            return `<div style="margin-top:8px;">${rows}
+              <div style="display:flex;justify-content:space-between;align-items:center;margin-top:8px;">
+                <span class="muted-note" style="${ok?'':'color:#b91c1c;font-weight:700;'}">Total ${Math.round(total*100)/100}% ${ok?'✓':'— must be exactly 100% to save'}</span>
+                <button type="button" class="btn btn-sm btn-ghost" onclick="resetBillEqual(${i})">Reset equal</button></div></div>`;
+        }
+        function renderBillShareRows(i){ const box=document.getElementById('billShares-'+i); if(box&&billItems[i]) box.innerHTML=billShareRowsHTML(billItems[i],i); }
         function effectiveBillPayer(){ return billPayer || authName; }
         function renderBillPayer(){
             const box=document.getElementById('billPayerChip'); if(!box) return;
@@ -2467,24 +2508,24 @@
         }
         function setBillPayer(name){
             billPayer=name;
-            billItems.forEach(it=>{ if(!it.touched) it.people=new Set([name]); });
+            billItems.forEach(it=>{ if(!it.touched){ it.people=new Set([name]); it.shares={}; billSharesEqual(it); } });
             renderBillItems();
             const input=document.getElementById('billPayerSearch'); if(input) input.value='';
             renderBillPayer(); renderBillPayerResults(); scheduleBillTotals();
         }
         function clearBillPayer(){
             billPayer='';
-            billItems.forEach(it=>{ if(!it.touched) it.people=new Set(authName?[authName]:[]); });
+            billItems.forEach(it=>{ if(!it.touched){ it.people=new Set(authName?[authName]:[]); it.shares={}; billSharesEqual(it); } });
             renderBillItems();
             renderBillPayer(); renderBillPayerResults(); scheduleBillTotals();
             const input=document.getElementById('billPayerSearch'); if(input) input.focus();
         }
-        function addBillItem(){ billItems.push({name:'',qty:1,price:0,people:new Set(effectiveBillPayer()?[effectiveBillPayer()]:[]),touched:false}); renderBillItems(); }
+        function addBillItem(){ const x={name:'',qty:1,price:0,people:new Set(effectiveBillPayer()?[effectiveBillPayer()]:[]),shares:{},roles:{},pctCustom:false,touched:false}; billSharesEqual(x); billItems.push(x); renderBillItems(); }
         function applySamePeopleAllItems(){
             if(!billItems.length){ alert('Add or scan items first.'); return; }
-            const src=[...billItems[0].people];
+            const src=[...billItems[0].people]; const srcShares={...(billItems[0].shares||{})}, srcCustom=!!billItems[0].pctCustom;
             if(!src.length){ alert('Add people to the first item first, then apply to all.'); return; }
-            billItems.forEach(it=>{ it.people=new Set(src); it.touched=true; });
+            billItems.forEach(it=>{ it.people=new Set(src); it.shares={...srcShares}; it.pctCustom=srcCustom; it.touched=true; });
             renderBillItems();
         }
         function deleteBillItem(i){ billItems.splice(i,1); renderBillItems(); }
@@ -2496,10 +2537,12 @@
                 n=>`addBillPerson(${i},'${encJs(n)}')`);
         }
         function addBillPerson(i,name){
-            billItems[i].people.add(name); billItems[i].touched=true; renderBillChips(i); scheduleBillTotals();
+            const it=billItems[i]; it.people.add(name); it.touched=true; billSharesInit(it);
+            if(!it.pctCustom) billSharesEqual(it); else it.shares[name]=0;
+            renderBillChips(i); renderBillShareRows(i); scheduleBillTotals();
             const input=document.getElementById('billSearch-'+i); if(input){ input.value=''; renderBillResults(i); input.focus(); }
         }
-        function removeBillPerson(i,name){ billItems[i].people.delete(name); billItems[i].touched=true; renderBillChips(i); scheduleBillTotals(); }
+        function removeBillPerson(i,name){ const it=billItems[i]; it.people.delete(name); it.touched=true; billSharesInit(it); if(!it.pctCustom) billSharesEqual(it); renderBillChips(i); renderBillShareRows(i); scheduleBillTotals(); }
         function renderBillChips(i){ const box=document.getElementById('billChips-'+i); if(!box||!billItems[i]) return; box.innerHTML=Array.from(billItems[i].people).map(n=>personChipHTML(n, x=>`removeBillPerson(${i},'${encJs(x)}')`, false)).join(''); renderBillResults(i); }
         function renderBillItems(){
             renderBillPayer();
@@ -2513,12 +2556,13 @@
                   <input type="number" value="${it.price}" min="0" step="0.01" oninput="billItemField(${i},'price',this.value)" style="flex:1;min-width:0;" aria-label="Price"><button type="button" class="calc-btn" style="flex:0 0 44px;" aria-label="Calculator for item price" title="Calculator" onclick="openCalcBillItem(${i})">🧮</button>
                   <button class="btn-delete" onclick="deleteBillItem(${i})">Delete</button>
                 </div>
-                <div style="margin:8px 0 6px;font-weight:700;">Shared by</div><div class="muted-note" style="margin:0 0 6px;">Search and add who shared this item. Qty × price = line total.</div>
+                <div style="margin:8px 0 6px;font-weight:700;">Shared by</div><div class="muted-note" style="margin:0 0 6px;">Search and add who shared this item. Default equal split — edit % per person if needed (must total 100%). Qty × price = line total.</div>
                 <div class="people-picker">
                   <input type="search" id="billSearch-${i}" class="people-search" placeholder="Search name…" autocomplete="off" autocapitalize="words" oninput="rafOnce('billResults-${i}',()=>renderBillResults(${i}))">
                   <div id="billResults-${i}" class="people-results"></div>
                   <div class="selected-people" id="billChips-${i}">${Array.from(it.people).map(n=>personChipHTML(n, x=>`removeBillPerson(${i},'${encJs(x)}')`, false)).join('')}</div>
                 </div>
+                <div id="billShares-${i}">${billShareRowsHTML(it,i)}</div>
               </div>`).join('');
             renderBillTotals();
         }
@@ -2527,8 +2571,8 @@
             billItems.forEach(it=>{
                 const line=(Number(it.qty)||0)*(Number(it.price)||0); itemsTotal+=line;
                 const people=[...it.people]; if(!people.length) return;
-                const share=line/people.length;
-                people.forEach(p=>sub[p]=(sub[p]||0)+share);
+                billSharesInit(it);
+                people.forEach(p=>sub[p]=(sub[p]||0)+line*(Number(it.shares[p])||0)/100);
             });
             const discount=Math.abs(parseFloat(document.getElementById('billDiscount').value)||0);
             const tax=parseFloat(document.getElementById('billTax').value)||0;
@@ -2555,7 +2599,9 @@
             const rows=Object.keys(totals).sort((a,b)=>totals[b]-totals[a])
               .map(p=>`<div class="dash-row"><span>${p===payer ? esc(p)+(p===authName?' (you)':'')+' — own share' : esc(p)+(p===authName?' (you)':'')+' owes '+esc(payer)+(payer===authName?' (you)':'')}</span><span style="font-weight:700;">${fmt(totals[p]*bc.rate)}</span></div>`).join('');
             const convNote = bc.code!==baseCurrency() ? `<div class="muted-note">${esc(bc.code)} ${Math.round(grand*100)/100} = <b>${fmt(Math.round(grand*bc.rate*100)/100)}</b> @ ${bc.rate} (${bc.source||'Group-agreed'}${bc.date?' '+esc(bc.date):''}) — saved in ${esc(baseCurrency())}</div>` : '';
-            box.innerHTML=`<div class="muted-note">Paid by <b>${esc(effectiveBillPayer())}</b> · Items ${fmtCode(itemsTotal,bc.code)}${discount>0?' − discount '+fmtCode(discount,bc.code):''} + tax/service ${fmtCode(tax+service,bc.code)} = <b>${fmtCode(grand,bc.code)}</b></div>${convNote}${rows}`;
+            const bad=billItems.filter(it=>it.people.size&&!billShareValid(it));
+            const warn=bad.length?`<div class="muted-note" style="color:#b91c1c;font-weight:700;">⚠ ${bad.map(it=>esc(it.name||'Item')+' totals '+Math.round(billShareTotal(it)*100)/100+'%').join(', ')} — each item must total exactly 100% before saving.</div>`:'';
+            box.innerHTML=warn+`<div class="muted-note">Paid by <b>${esc(effectiveBillPayer())}</b> · Items ${fmtCode(itemsTotal,bc.code)}${discount>0?' − discount '+fmtCode(discount,bc.code):''} + tax/service ${fmtCode(tax+service,bc.code)} = <b>${fmtCode(grand,bc.code)}</b></div>${convNote}${rows}`;
         }
         async function saveBillSplit(){
             if(!authName){ alert('Log in first.'); return; }
@@ -2564,6 +2610,7 @@
             for(const it of billItems){
                 if(!it.people.size){ alert('Add at least one person for "'+(it.name||'an item')+'".'); return; }
                 if(!(Number(it.price)>0)){ alert('Enter a price for "'+(it.name||'an item')+'".'); return; }
+                if(!billShareValid(it)){ alert('Percentages for "'+(it.name||'an item')+'" total '+Math.round(billShareTotal(it)*100)/100+'%. They must total exactly 100% before saving.'); return; }
             }
             const {sub,totals,itemsTotal,discount,tax,service,grand}=billPersonTotals();
             const sum=Object.values(totals).reduce((a,b)=>a+b,0);
@@ -2573,7 +2620,7 @@
             const billDateVal=document.getElementById('billDate').value;
             const stamp=Date.now(), ts=billDateVal?new Date(billDateVal+'T12:00:00').toISOString():new Date().toISOString();
             const bcurr=groupCurrency(billGroup);
-            const billMeta={kind:'bill',version:1,desc,payer:effectiveBillPayer(),group:billGroup,date:ts,currency:bcurr.code,rate:bcurr.rate,items:billItems.map(it=>({name:String(it.name||'Item'),qty:Number(it.qty)||1,price:Number(it.price)||0,line:Math.round((Number(it.qty)||0)*(Number(it.price)||0)*100)/100,sharedBy:[...it.people]})),itemsTotal:Math.round(itemsTotal*100)/100,discount:Math.round(discount*100)/100,tax:Math.round(tax*100)/100,service:Math.round(service*100)/100,grand:Math.round(grand*100)/100,perPerson:Object.keys(totals).map(p=>({name:p,subtotal:Math.round((sub[p]||0)*100)/100,total:Math.round(totals[p]*100)/100}))};
+            const billMeta={kind:'bill',version:2,desc,payer:effectiveBillPayer(),group:billGroup,date:ts,currency:bcurr.code,rate:bcurr.rate,items:billItems.map(it=>({name:String(it.name||'Item'),qty:Number(it.qty)||1,price:Number(it.price)||0,line:Math.round((Number(it.qty)||0)*(Number(it.price)||0)*100)/100,sharedBy:[...it.people],shares:[...it.people].map(n=>({name:n,pct:Math.round((Number((it.shares||{})[n])||0)*100)/100}))})),itemsTotal:Math.round(itemsTotal*100)/100,discount:Math.round(discount*100)/100,tax:Math.round(tax*100)/100,service:Math.round(service*100)/100,grand:Math.round(grand*100)/100,perPerson:Object.keys(totals).map(p=>({name:p,subtotal:Math.round((sub[p]||0)*100)/100,total:Math.round(totals[p]*100)/100}))};
             const records=Object.keys(totals).filter(p=>totals[p]>0.005)
               .map(p=>Object.assign(mkRec(stamp,desc+currTag(bcurr,grand),Math.round(totals[p]*bcurr.rate*100)/100,effectiveBillPayer(),p,'Food & Dining',billGroup,ts,currencyFields(bcurr,totals[p])),{meta:billMeta}));
             if(!records.length){ alert('Nothing to save.'); return; }
