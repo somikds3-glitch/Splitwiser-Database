@@ -621,6 +621,16 @@
         </div>
     </div>
 
+    <!-- ===== Group drill-down modal ===== -->
+    <div id="groupDetailModal" class="modal-overlay">
+        <div class="modal-box">
+            <div id="groupDetailTitle" style="font-size:1.2rem;font-weight:800;margin-bottom:4px;">Group</div>
+            <div id="groupDetailSummary" class="muted-note" style="margin-bottom:10px;"></div>
+            <div id="groupDetailBody" style="max-height:60vh;overflow:auto;"></div>
+            <button onclick="closeModal('groupDetailModal')" class="btn btn-ghost" style="margin-top:10px;">Close</button>
+        </div>
+    </div>
+
     <!-- ===== Bill detail modal ===== -->
     <div id="billDetailModal" class="modal-overlay">
         <div class="modal-box">
@@ -947,6 +957,12 @@
                 <div class="card-header">📊 Your balances</div>
                 <div id="dashboardList"></div>
                 <button onclick="openSettle()" class="btn btn-primary" style="margin-top:14px;">🤝 Settle up (fewest payments)</button>
+            </div>
+
+            <div class="card">
+                <div class="card-header">👥 Your groups</div>
+                <p class="muted-note" style="margin-bottom:6px;">Tap a group to see every transaction in it that involves you, then tap a transaction for its item breakup.</p>
+                <div id="groupList"></div>
             </div>
 
             <div class="card">
@@ -1702,7 +1718,7 @@
                 document.getElementById('nav-'+t).classList.toggle('active', t===tab);
             });
             if (tab==='add') switchAddPanel(activeAddPanel);
-            if (tab==='dash') { renderDashboard(); renderSnapshot(); renderRecent(); }
+            if (tab==='dash') { renderDashboard(); renderGroups(); renderSnapshot(); renderRecent(); }
             if (tab==='insights') renderInsights();
             if (tab==='history'){ histLimit=50; renderHistory(); }
             if (tab==='profile') renderTripCurrency();
@@ -1710,7 +1726,7 @@
         }
 
         function onMeChange() { /* identity is locked to the logged-in user */ }
-        function onGroupChange() { syncFormGroup(true); if (activeTab==='dash'){renderDashboard();renderSnapshot();renderRecent();} if(activeTab==='insights') renderInsights(); if(activeTab==='history') renderHistory(); }
+        function onGroupChange() { syncFormGroup(true); if (activeTab==='dash'){renderDashboard();renderGroups();renderSnapshot();renderRecent();} if(activeTab==='insights') renderInsights(); if(activeTab==='history') renderHistory(); }
         function currentGroup() { const g=document.getElementById('groupSelect'); return g ? g.value : 'All'; }
         function currentMe() { return authName || ''; }
 
@@ -2146,16 +2162,117 @@
         }
         function hideSnack() { document.getElementById('snackbar').style.display='none'; lastDeleted=null; }
 
+        // ---- Group drill-down: group -> your transactions -> bill detail ----
+        // Split rows of one bill/expense share floor(id) (stamp + random fraction).
+        function txnKey(e) {
+            const id = Number(e.id);
+            return (isFinite(id) && id > 1e11) ? 's' + Math.floor(id)
+                : [e.desc, e.payer, e.ts || e.date || ''].join('|');
+        }
+        // Collapse per-person split rows into one transaction per bill/expense,
+        // keeping only transactions involving me. Server already only sends
+        // rows involving me, so a beneficiary sees their own row and the
+        // payer sees every row of bills they paid.
+        function groupTransactions(group) {
+            const me = currentMe(); if (!me) return [];
+            const byKey = new Map();
+            expenses.forEach(e => {
+                if (expGroup(e) !== group) return;
+                if (e.payer !== me && e.beneficiary !== me) return;
+                const k = txnKey(e);
+                if (!byKey.has(k)) byKey.set(k, []);
+                byKey.get(k).push(e);
+            });
+            const txns = [];
+            byKey.forEach(rows => {
+                const rep = rows.find(r => r.meta && r.meta.kind === 'bill')
+                    || rows.find(r => r.beneficiary === me) || rows[0];
+                const m = (rep.meta && rep.meta.kind === 'bill') ? rep.meta : null;
+                let yourShare = null, youOwe = 0, owedToYou = 0;
+                if (m && Array.isArray(m.perPerson)) {
+                    const mine = m.perPerson.find(x => x.name === me);
+                    if (mine) yourShare = Number(mine.total);
+                }
+                rows.forEach(r => {
+                    if (expType(r) === 'settlement') return;
+                    if (r.payer === me && r.beneficiary !== me) owedToYou += Number(r.amount) || 0;
+                    if (r.beneficiary === me && r.payer !== me) youOwe += Number(r.amount) || 0;
+                    if (yourShare == null && r.beneficiary === me) yourShare = Number(r.amount);
+                });
+                txns.push({ rep, rows, meta: m, yourShare, youOwe, owedToYou,
+                            ts: expTs(rep) });
+            });
+            txns.sort((a,b) => (b.ts ? b.ts.getTime() : 0) - (a.ts ? a.ts.getTime() : 0));
+            return txns;
+        }
+        function groupNetText(net) {
+            if (Math.abs(net) < 0.5) return 'settled up';
+            return net > 0 ? `others owe you ${fmt(net)}` : `you owe ${fmt(-net)}`;
+        }
+        function renderGroups() {
+            const box = document.getElementById('groupList'); if (!box) return;
+            const me = currentMe();
+            if (!me) { box.innerHTML = '<div class="muted-note" style="padding:10px 0;">Log in to see your groups.</div>'; return; }
+            const groups = Array.from(groupsOf(me)).sort((a,b) =>
+                (b==='General')-(a==='General') || a.localeCompare(b));
+            if (!groups.length) { box.innerHTML = '<div class="muted-note" style="padding:10px 0;">No groups yet — add an expense to start one.</div>'; return; }
+            box.innerHTML = groups.map(g => {
+                const txns = groupTransactions(g);
+                const net = txns.reduce((a,t) => a + t.owedToYou - t.youOwe, 0);
+                return `<div class="hist-row" role="button" tabindex="0" onclick="openGroupDrill('${encJs(g)}')" style="cursor:pointer;padding:12px 0;border-bottom:1px solid #eee;display:flex;justify-content:space-between;align-items:center;gap:10px;">
+                    <div style="min-width:0;"><div style="font-weight:700;">👥 ${esc(g)}</div>
+                    <div class="muted-note">${txns.length} transaction${txns.length===1?'':'s'} involving you • ${esc(groupNetText(net))}</div></div>
+                    <div style="font-weight:700;white-space:nowrap;">View ›</div></div>`;
+            }).join('');
+        }
+        function openGroupDrill(group) {
+            const me = currentMe(); if (!me) { alert('Log in first.'); return; }
+            const txns = groupTransactions(group);
+            const net = txns.reduce((a,t) => a + t.owedToYou - t.youOwe, 0);
+            document.getElementById('groupDetailTitle').textContent = '👥 ' + group;
+            document.getElementById('groupDetailSummary').textContent =
+                `${txns.length} transaction${txns.length===1?'':'s'} involving you • ${groupNetText(net)} • tap a transaction for its breakup`;
+            const body = document.getElementById('groupDetailBody');
+            body.innerHTML = txns.length ? txns.map(t => {
+                const e = t.rep;
+                const dateStr = t.ts ? t.ts.toLocaleDateString('en-IN',{day:'numeric',month:'short',year:'numeric'}) : (e.date || '');
+                const share = t.yourShare != null ? `Your share ${fmt(Math.abs(t.yourShare))}` : '';
+                const owe = t.youOwe > 0.004 ? `you owe ${esc(e.payer)} ${fmt(t.youOwe)}`
+                    : (t.owedToYou > 0.004 ? `others owe you ${fmt(t.owedToYou)}` : '');
+                const detail = t.meta ? '🧾 bill items saved' : 'no item detail recorded';
+                return `<div class="hist-row" role="button" tabindex="0" onclick="openBillDetail(${e.id})" style="cursor:pointer;padding:12px 0;border-bottom:1px solid #eee;display:flex;justify-content:space-between;align-items:center;gap:10px;">
+                    <div style="min-width:0;"><div style="font-weight:600;">${esc(e.desc)}</div>
+                    <div class="muted-note">Paid by ${esc(e.payer)}${dateStr ? ' • ' + esc(dateStr) : ''} • ${detail}</div>
+                    <div class="muted-note">${[share, owe].filter(Boolean).join(' • ')}</div></div>
+                    <div style="font-weight:700;white-space:nowrap;">Details ›</div></div>`;
+            }).join('')
+            : '<div class="muted-note" style="padding:10px 0;">No transactions involving you in this group.</div>';
+            openModal('groupDetailModal');
+        }
         function openBillDetail(id) {
             const rec = expenses.find(e => String(e.id) === String(id)); if (!rec) { alert('Entry not found — refresh and try again.'); return; }
+            const me = currentMe();
             const box = document.getElementById('billDetailBody'); const m = rec.meta;
+            const t = expTs(rec);
+            const dateStr = t ? t.toLocaleDateString('en-IN',{day:'numeric',month:'short',year:'numeric'}) : (rec.date || '');
             if (!m || m.kind !== 'bill' || !Array.isArray(m.items)) {
-                box.innerHTML = `<div style="font-weight:700;">${esc(rec.desc)}</div><div class="muted-note">${esc(rec.payer)} paid for ${esc(rec.beneficiary)} • ${fmt(rec.amount)}</div><p class="muted-note" style="margin-top:12px;">Bill item detail not recorded for this transaction. Item-level detail is saved for new bill splits.</p>`;
+                const yourShare = (rec.beneficiary === me) ? Math.abs(Number(rec.amount))
+                    : (rec.payer === me && rec.beneficiary === me) ? Math.abs(Number(rec.amount)) : null;
+                box.innerHTML = `<div style="font-weight:700;">${esc(rec.desc)}</div>
+                    <div class="muted-note">Paid by ${esc(rec.payer)} • ${esc(expGroup(rec))}${dateStr ? ' • ' + esc(dateStr) : ''}</div>
+                    <div class="muted-note">${esc(rec.payer)} paid for ${esc(rec.beneficiary)} • ${fmt(Math.abs(rec.amount))}${yourShare != null ? ' • Your share ' + fmt(yourShare) : ''}</div>
+                    <p class="muted-note" style="margin-top:12px;">Bill item detail not recorded for this transaction. Item-level detail is saved for new bill splits.</p>`;
             } else {
                 const code = m.currency || baseCurrency();
-                const items = m.items.map(it=>`<div class="dash-row"><span>${esc(it.name)} × ${esc(String(it.qty))}<br><span class="muted-note">Shared by: ${esc((it.sharedBy||[]).join(', '))}</span></span><span style="font-weight:700;">${fmtCode(it.line,code)}</span></div>`).join('');
-                const people = (m.perPerson||[]).map(p=>`<div class="dash-row"><span>${esc(p.name)}${p.name===m.payer?' — own share':' owes '+esc(m.payer)}</span><span style="font-weight:700;">${fmtCode(p.total,code)}</span></div>`).join('');
-                box.innerHTML = `<div style="font-weight:700;">${esc(m.desc||rec.desc)}</div><div class="muted-note">Paid by ${esc(m.payer||rec.payer)} • ${esc(m.group||expGroup(rec))}</div><div style="margin-top:12px;">${items}</div><div class="muted-note" style="margin-top:10px;">Items ${fmtCode(m.itemsTotal,code)}${m.discount>0?' − discount '+fmtCode(m.discount,code):''} + tax ${fmtCode(m.tax,code)} + service ${fmtCode(m.service,code)} = <b>${fmtCode(m.grand,code)}</b></div><div style="margin-top:10px;">${people}</div>`;
+                const mine = (m.perPerson||[]).find(p => p.name === me);
+                const items = m.items.map(it=>`<div class="dash-row"><span>${esc(it.name)} × ${esc(String(it.qty))}<br><span class="muted-note">Shared by: ${esc((it.sharedBy||[]).join(', '))}${me && (it.sharedBy||[]).includes(me) ? ' • includes you' : ''}</span></span><span style="font-weight:700;">${fmtCode(it.line,code)}</span></div>`).join('');
+                const people = (m.perPerson||[]).map(p=>`<div class="dash-row"><span>${esc(p.name)}${p.name===me?' (you)':''}${p.name===m.payer?' — own share':' owes '+esc(m.payer)}</span><span style="font-weight:700;">${fmtCode(p.total,code)}</span></div>`).join('');
+                box.innerHTML = `<div style="font-weight:700;">${esc(m.desc||rec.desc)}</div>
+                    <div class="muted-note">Paid by ${esc(m.payer||rec.payer)} • ${esc(m.group||expGroup(rec))}${dateStr ? ' • ' + esc(dateStr) : ''}</div>
+                    ${mine ? `<div style="font-weight:700;margin-top:8px;">Your share: ${fmtCode(mine.total,code)}${mine.name!==m.payer ? ' — you owe ' + esc(m.payer) : ' (you paid)'}</div>` : ''}
+                    <div style="margin-top:12px;">${items}</div>
+                    <div class="muted-note" style="margin-top:10px;">Items ${fmtCode(m.itemsTotal,code)}${m.discount>0?' − discount '+fmtCode(m.discount,code):''} + tax ${fmtCode(m.tax,code)} + service ${fmtCode(m.service,code)} = <b>${fmtCode(m.grand,code)}</b></div>
+                    <div style="margin-top:10px;">${people}</div>`;
             }
             openModal('billDetailModal');
         }
@@ -2625,7 +2742,7 @@
             renderRecPeople();
             renderRecurring();
             // refresh only the visible tab (dashboard/insights/history render on open)
-            if (activeTab==='dash'){ renderDashboard(); renderSnapshot(); renderRecent(); }
+            if (activeTab==='dash'){ renderDashboard(); renderGroups(); renderSnapshot(); renderRecent(); }
             if (activeTab==='insights') renderInsights();
             if (activeTab==='history') renderHistory();
         }
@@ -2843,10 +2960,20 @@
             });
             if (!items.length) { list.innerHTML = '<div class="muted-note" style="text-align:center;padding:15px;">No transactions match.</div>'; return; }
 
-            items = items.map(e=>[expTs(e),e]).sort((a,b)=>(b[0]?b[0].getTime():0)-(a[0]?a[0].getTime():0)).map(x=>x[1]);
+            items = items.map(e=>[expTs(e),e]).sort((a,b)=>{
+                const ga=expGroup(a[1]), gb=expGroup(b[1]);
+                if (g==='All' && ga!==gb) return ga.localeCompare(gb);
+                return (b[0]?b[0].getTime():0)-(a[0]?a[0].getTime():0);
+            }).map(x=>x[1]);
             const totalItems = items.length; items = items.slice(0, histLimit);
 
+            let lastGroup = null;
             list.innerHTML = items.map(e => {
+                const grp = expGroup(e);
+                const header = (grp !== lastGroup)
+                    ? `<div role="button" tabindex="0" onclick="openGroupDrill('${encJs(grp)}')" style="cursor:pointer;padding:14px 0 4px;font-weight:800;display:flex;justify-content:space-between;gap:10px;"><span>👥 ${esc(grp)}</span><span class="muted-note">View group ›</span></div>`
+                    : '';
+                lastGroup = grp;
                 const settlement = expType(e)==='settlement';
                 let actionText, amt = e.amount;
                 if (settlement) actionText = `${esc(e.payer)} paid ${esc(e.beneficiary)}`;
@@ -2857,11 +2984,11 @@
                 const catPill = settlement ? '<span class="pill">settlement</span>' : `<span class="pill" style="background:${CAT_COLORS[expCat(e)]}22;color:${CAT_COLORS[expCat(e)]}">${esc(expCat(e))}</span>`;
                 const fxPill = (e.currency && e.origAmount != null && (e.currency !== baseCurrency() || (e.fxRate && Number(e.fxRate) !== 1)))
                     ? `<span class="pill" title="Original amount and exchange rate">${esc(e.currency)} ${esc(String(Math.round(Number(e.origAmount)*100)/100))}${e.fxRate ? ' @' + esc(String(e.fxRate)) : ''}${e.fxSource ? ' ' + esc(e.fxSource) : ''}${e.fxDate ? ' ' + esc(e.fxDate) : ''}</span>` : '';
-                return `<div class="hist-row" style="padding:14px 0;border-bottom:1px solid #eee;display:flex;justify-content:space-between;align-items:center;gap:10px;">
+                return header + `<div class="hist-row" onclick="openBillDetail(${e.id})" style="cursor:pointer;padding:14px 0;border-bottom:1px solid #eee;display:flex;justify-content:space-between;align-items:center;gap:10px;">
                     <div style="min-width:0;"><div style="font-weight:600;color:#1f2937;display:flex;gap:6px;align-items:center;flex-wrap:wrap;">${esc(e.desc)} ${catPill} ${fxPill}</div>
                     <div class="muted-note">${actionText} • ${dateStr}</div></div>
                     <div style="text-align:right;white-space:nowrap;"><div style="font-weight:700;">${fmt(amt)}</div>
-                    <div style="margin-top:6px;"><button class="btn-edit" onclick="openBillDetail(${e.id})">Details</button>${e.payer===authName ? `${settlement?'':`<button class="btn-edit" onclick="openEdit(${e.id})">Edit</button>`}<button class="btn-delete" onclick="deleteExpense(${e.id})">Delete</button>` : ''}</div></div>
+                    <div style="margin-top:6px;"><button class="btn-edit" onclick="event.stopPropagation();openBillDetail(${e.id})">Details</button>${e.payer===authName ? `${settlement?'':`<button class="btn-edit" onclick="event.stopPropagation();openEdit(${e.id})">Edit</button>`}<button class="btn-delete" onclick="event.stopPropagation();deleteExpense(${e.id})">Delete</button>` : ''}</div></div>
                 </div>`;
             }).join('') + (totalItems > items.length ? `<button class="btn" style="margin-top:14px;" onclick="showMoreHistory()">Show more (${items.length} of ${totalItems})</button>` : '');
         }
@@ -2921,7 +3048,7 @@
             if (selected && values.includes(selected)) el.value = selected;
         }
         function esc(s){ return String(s==null?'':s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'); }
-        function encJs(s){ return String(s==null?'':s).replace(/\\/g,'\\\\').replace(/'/g,"\\'"); }
+        function encJs(s){ return String(s==null?'':s).replace(/\\/g,'\\\\').replace(/'/g,"\\'").replace(/&/g,'&amp;').replace(/"/g,'&quot;'); }
 
         // =====================================================================
         // CALCULATOR — safe parser, no eval
