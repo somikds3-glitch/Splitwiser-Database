@@ -906,6 +906,7 @@
             <div class="add-panel" id="addPanel-scan">
             <div class="card" id="billScanCard">
                 <div class="card-header">🧾 Scan bill — split by item</div>
+                <div id="billEditBanner" style="display:none;margin-bottom:12px;padding:10px 12px;border:1px solid var(--border);border-radius:12px;"><b>✏️ Editing bill</b><div class="muted-note">Change any line item, who shared it, %, discount/tax/service, payer or group. Saving updates every linked split entry together.</div><button type="button" class="btn btn-sm btn-ghost" style="margin-top:6px;" onclick="cancelBillEdit()">Cancel edit</button></div>
                 <p class="muted-note" style="margin-bottom:12px;">Photograph the bill, check the line items, then search and add exactly who shared each item. Each item is split only among its added people — nobody else is added. Choose who paid below. The compressed bill photo is kept privately for 3 days so everyone in the split can view it, then deleted automatically.</p>
                 <input type="file" id="billPhoto" accept="image/*" onchange="onBillPhoto(this)">
                 <img id="billPreview" alt="Bill preview" style="display:none;width:100%;border-radius:14px;margin:8px 0;">
@@ -2321,7 +2322,7 @@
                     ${billImageHTML(rec, m)}
                     <div style="margin-top:12px;">${items}</div>
                     <div class="muted-note" style="margin-top:10px;">Items ${fmtCode(m.itemsTotal,code)}${m.discount>0?' − discount '+fmtCode(m.discount,code):''} + tax ${fmtCode(m.tax,code)} + service ${fmtCode(m.service,code)} = <b>${fmtCode(m.grand,code)}</b></div>
-                    <div style="margin-top:10px;">${people}</div>`;
+                    <div style="margin-top:10px;">${people}${rec.payer===me?`<button class="btn btn-primary" style="margin-top:12px;" onclick="closeModal('billDetailModal');openEdit(${rec.id})">✏️ Edit bill items</button>`:''}</div>`;
             }
             openModal('billDetailModal');
             if (m && m.kind === 'bill') loadBillImage(rec, m);
@@ -2329,6 +2330,7 @@
         function openEdit(id) {
             const rec = expenses.find(e => String(e.id) === String(id)); if (!rec) { alert('Entry not found — refresh and try again.'); return; }
             if (rec.payer !== authName) { alert("Only the person who paid can edit this."); return; }
+            if (rec.meta && rec.meta.kind === 'bill' && Array.isArray(rec.meta.items) && rec.meta.items.length) { openBillEdit(rec); return; }
             document.getElementById('editId').value = id;
             document.getElementById('editDesc').value = rec.desc;
             document.getElementById('editAmount').value = rec.amount;
@@ -2396,6 +2398,7 @@
         let billItems = []; // {name,qty,price,people:Set,shares:{name:pct},pctCustom:bool}
         let billPayer = ''; // '' = logged-in user
         let billImage = null; // {base64,mimeType,size} — compressed JPEG
+        let billEdit = null; // {stamp,category,image,currency} when editing a saved bill
         // Downscale to max 1600px and re-encode JPEG (~<700KB) before scan
         // and storage: legible for OCR/viewing, tiny in the free bucket.
         async function compressBillPhoto(file){
@@ -2532,7 +2535,7 @@
                 return `<div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin-top:6px;">
                   <span style="flex:1;min-width:90px;font-weight:600;">${esc(n)}</span>
                   <span style="display:inline-flex;align-items:center;gap:2px;"><input type="number" value="${pct}" min="0" max="100" step="0.01" style="width:72px;" aria-label="Percent for ${esc(n)}" onchange="setBillPct(${i},'${encJs(n)}',this.value)">%</span>
-                  <span class="muted-note" style="min-width:64px;text-align:right;">${fmtCode(line*pct/100,groupCurrency(((document.getElementById('billGroup')||{}).value||'General').trim()||'General').code)}</span></div>`;
+                  <span class="muted-note" style="min-width:64px;text-align:right;">${fmtCode(line*pct/100,effectiveBillCurrency(((document.getElementById('billGroup')||{}).value||'General').trim()||'General').code)}</span></div>`;
             }).join('');
             return `<div style="margin-top:8px;">${rows}
               <div style="display:flex;justify-content:space-between;align-items:center;margin-top:8px;">
@@ -2541,6 +2544,55 @@
         }
         function renderBillShareRows(i){ const box=document.getElementById('billShares-'+i); if(box&&billItems[i]) box.innerHTML=billShareRowsHTML(billItems[i],i); }
         function effectiveBillPayer(){ return billPayer || authName; }
+        function effectiveBillCurrency(group){
+            // Editing preserves the bill's original currency/rate so an
+            // item edit never silently revalues the whole bill.
+            if (billEdit && billEdit.currency && billEdit.currency.code) return billEdit.currency;
+            return groupCurrency(group);
+        }
+        function openBillEdit(rec){
+            const m = rec.meta;
+            billEdit = { stamp: Math.floor(Number(rec.id)), category: rec.category || 'Food & Dining',
+                image: m.image || null,
+                currency: m.currency ? { code:m.currency, rate:Number(m.rate)||1, base:baseCurrency(), source:rec.fxSource||'', date:rec.fxDate||'' } : null };
+            billPayer = m.payer || rec.payer;
+            billImage = null;
+            billItems = m.items.map(it=>{
+                const people = new Set((it.sharedBy && it.sharedBy.length) ? it.sharedBy : (it.shares||[]).map(x=>x.name));
+                const x = { name:String(it.name||'Item'), qty:Number(it.qty)||1, price:Number(it.price)||0,
+                    people, shares:{}, pctCustom:false, touched:true };
+                if (Array.isArray(it.shares) && it.shares.length) {
+                    it.shares.forEach(sh=>{ if (people.has(sh.name)) x.shares[sh.name]=Number(sh.pct)||0; });
+                    const eq = people.size ? 100/people.size : 0;
+                    x.pctCustom = [...people].some(n=>Math.abs((x.shares[n]||0)-eq)>0.01);
+                } else billSharesEqual(x);
+                return x;
+            });
+            document.getElementById('billDesc').value = m.desc || rec.desc || '';
+            document.getElementById('billGroup').value = m.group || expGroup(rec);
+            const d = String(m.date || rec.ts || '');
+            document.getElementById('billDate').value = /^\d{4}-\d{2}-\d{2}/.test(d) ? d.slice(0,10) : '';
+            document.getElementById('billDiscount').value = Math.abs(Number(m.discount)||0);
+            document.getElementById('billTax').value = Number(m.tax)||0;
+            document.getElementById('billService').value = Number(m.service)||0;
+            document.getElementById('billPhoto').value='';
+            document.getElementById('billPreview').style.display='none';
+            document.getElementById('billStatus').textContent = m.image ? 'Existing bill photo is kept with this bill.' : '';
+            document.getElementById('billEditBanner').style.display='block';
+            document.getElementById('billSaveBtn').textContent='Save bill changes';
+            switchTab('add'); switchAddPanel('scan');
+            renderBillItems();
+            window.scrollTo(0,0);
+        }
+        function cancelBillEdit(){
+            billEdit=null; billItems=[]; billImage=null; billPayer='';
+            document.getElementById('billEditBanner').style.display='none';
+            document.getElementById('billSaveBtn').textContent='Save bill split';
+            document.getElementById('billDesc').value='';
+            document.getElementById('billDiscount').value=0; document.getElementById('billTax').value=0; document.getElementById('billService').value=0;
+            document.getElementById('billStatus').textContent='';
+            renderBillItems();
+        }
         function renderBillPayer(){
             const box=document.getElementById('billPayerChip'); if(!box) return;
             const payer=effectiveBillPayer();
@@ -2629,7 +2681,7 @@
             return {sub,totals,itemsTotal,discount,tax,service,extra,grand:itemsTotal-discount+tax+service};
         }
         function updateBillCurrLabels(){
-            const bc=groupCurrency(((document.getElementById('billGroup')||{}).value||'General').trim()||'General');
+            const bc=effectiveBillCurrency(((document.getElementById('billGroup')||{}).value||'General').trim()||'General');
             const sym=currSym(bc.code).trim()+' '+bc.code;
             [['billDiscountLabel','Discount'],['billTaxLabel','Tax'],['billServiceLabel','Service']].forEach(([id,name])=>{
                 const el=document.getElementById(id); if(el) el.textContent=name+' ('+sym+')';
@@ -2641,7 +2693,7 @@
             if(!billItems.length){ box.innerHTML=''; return; }
             const {totals,itemsTotal,discount,tax,service,grand}=billPersonTotals();
             const payer=effectiveBillPayer();
-            const bc=groupCurrency(((document.getElementById('billGroup')||{}).value||'General').trim()||'General');
+            const bc=effectiveBillCurrency(((document.getElementById('billGroup')||{}).value||'General').trim()||'General');
             const rows=Object.keys(totals).sort((a,b)=>totals[b]-totals[a])
               .map(p=>`<div class="dash-row"><span>${p===payer ? esc(p)+(p===authName?' (you)':'')+' — own share' : esc(p)+(p===authName?' (you)':'')+' owes '+esc(payer)+(payer===authName?' (you)':'')}</span><span style="font-weight:700;">${fmt(totals[p]*bc.rate)}</span></div>`).join('');
             const convNote = bc.code!==baseCurrency() ? `<div class="muted-note">${esc(bc.code)} ${Math.round(grand*100)/100} = <b>${fmt(Math.round(grand*bc.rate*100)/100)}</b> @ ${bc.rate} (${bc.source||'Group-agreed'}${bc.date?' '+esc(bc.date):''}) — saved in ${esc(baseCurrency())}</div>` : '';
@@ -2664,15 +2716,23 @@
             const desc=(document.getElementById('billDesc').value.trim()||('Bill split: '+new Date().toLocaleDateString('en-IN')));
             const billGroup=(document.getElementById('billGroup').value||'General').trim()||'General';
             const billDateVal=document.getElementById('billDate').value;
-            const stamp=Date.now(), ts=billDateVal?new Date(billDateVal+'T12:00:00').toISOString():new Date().toISOString();
-            const bcurr=groupCurrency(billGroup);
+            const stamp=billEdit?billEdit.stamp:Date.now(), ts=billDateVal?new Date(billDateVal+'T12:00:00').toISOString():new Date().toISOString();
+            const bcurr=effectiveBillCurrency(billGroup);
             const billMeta={kind:'bill',version:2,desc,payer:effectiveBillPayer(),group:billGroup,date:ts,currency:bcurr.code,rate:bcurr.rate,items:billItems.map(it=>({name:String(it.name||'Item'),qty:Number(it.qty)||1,price:Number(it.price)||0,line:Math.round((Number(it.qty)||0)*(Number(it.price)||0)*100)/100,sharedBy:[...it.people],shares:[...it.people].map(n=>({name:n,pct:Math.round((Number((it.shares||{})[n])||0)*100)/100}))})),itemsTotal:Math.round(itemsTotal*100)/100,discount:Math.round(discount*100)/100,tax:Math.round(tax*100)/100,service:Math.round(service*100)/100,grand:Math.round(grand*100)/100,perPerson:Object.keys(totals).map(p=>({name:p,subtotal:Math.round((sub[p]||0)*100)/100,total:Math.round(totals[p]*100)/100}))};
             const records=Object.keys(totals).filter(p=>totals[p]>0.005)
-              .map(p=>Object.assign(mkRec(stamp,desc+currTag(bcurr,grand),Math.round(totals[p]*bcurr.rate*100)/100,effectiveBillPayer(),p,'Food & Dining',billGroup,ts,currencyFields(bcurr,totals[p])),{meta:billMeta}));
+              .map(p=>Object.assign(mkRec(stamp,desc+currTag(bcurr,grand),Math.round(totals[p]*bcurr.rate*100)/100,effectiveBillPayer(),p,billEdit?billEdit.category:'Food & Dining',billGroup,ts,currencyFields(bcurr,totals[p])),{meta:billMeta}));
             if(!records.length){ alert('Nothing to save.'); return; }
             if(!setBusy('billSaveBtn',true)) return;
             let photoNote = '';
+            const editing = !!billEdit;
+            if (editing && billEdit.image) billMeta.image = billEdit.image;
             try{
+                if (editing) {
+                    await api('edit_bill',{stamp,records});
+                    alert('Bill updated: '+fmt(Math.round(grand*bcurr.rate*100)/100)+' across '+records.length+' people. All linked entries updated together.');
+                    cancelBillEdit(); await refreshData(false); switchTab('history');
+                    return;
+                }
                 if (billImage) {
                     // Upload first so meta.image (path/expiry) rides on every
                     // split row. Photo failure must not lose the split.
