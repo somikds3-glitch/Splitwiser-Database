@@ -3,10 +3,11 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-    <title>Splitwiser Ultimate</title>
+    <title>Hisab — Hisab clear, dosti clear</title>
+    <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%20512%20512%22%20role%3D%22img%22%20aria-label%3D%22Hisab%20logo%22%3E%0A%20%20%3Crect%20width%3D%22512%22%20height%3D%22512%22%20rx%3D%22112%22%20fill%3D%22%23101827%22%2F%3E%0A%20%20%3Crect%20x%3D%22136%22%20y%3D%22112%22%20width%3D%2280%22%20height%3D%22288%22%20rx%3D%2220%22%20fill%3D%22%23ffffff%22%2F%3E%0A%20%20%3Crect%20x%3D%22296%22%20y%3D%22112%22%20width%3D%2280%22%20height%3D%22288%22%20rx%3D%2220%22%20fill%3D%22%2300a79a%22%2F%3E%0A%20%20%3Cpath%20d%3D%22M216%20232h38l-16%2048h-22z%22%20fill%3D%22%230066cc%22%2F%3E%0A%20%20%3Cpath%20d%3D%22M266%20232h30v48h-46z%22%20fill%3D%22%23ffffff%22%2F%3E%0A%3C%2Fsvg%3E">
     <style>
         /* ============================================================
-           Splitwiser — Apple-inspired design system
+           Hisab — Apple-inspired design system
            Restrained, typography-led, single accent colour.
            ============================================================ */
         :root{
@@ -39,6 +40,7 @@
         a{color:var(--primary-dark);text-decoration:none}
         a:hover{text-decoration:underline}
 
+        .hisab-logo{width:28px;height:28px;display:inline-block;vertical-align:-7px;margin-right:8px}.hisab-logo-lg{width:48px;height:48px;vertical-align:-14px;margin-right:10px}
         /* ---------- Layout ---------- */
         .container{max-width:560px;margin:0 auto;}
         .card{
@@ -752,7 +754,14 @@
     <!-- ===== Login overlay (PIN per person) ===== -->
     <div id="loginOverlay" class="modal-overlay" style="display:flex;">
         <div class="modal-box">
-            <div style="font-size:1.3rem;font-weight:800;margin-bottom:6px;">🔐 Splitwiser login</div>
+            <div style="font-size:1.3rem;font-weight:800;margin-bottom:6px;"><svg class="hisab-logo hisab-logo-lg" aria-hidden="true" focusable="false" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="Hisab logo">
+  <rect width="512" height="512" rx="112" fill="#101827"/>
+  <rect x="136" y="112" width="80" height="288" rx="20" fill="#ffffff"/>
+  <rect x="296" y="112" width="80" height="288" rx="20" fill="#00a79a"/>
+  <path d="M216 232h38l-16 48h-22z" fill="#0066cc"/>
+  <path d="M266 232h30v48h-46z" fill="#ffffff"/>
+</svg>Hisab login</div>
+            <p class="muted-note" style="margin-bottom:6px;font-weight:700;">Hisab clear, dosti clear.</p>
             <p class="muted-note" style="margin-bottom:14px;">You only ever see transactions involving you.</p>
             <div id="loginWrap">
             <label class="field">Your name</label>
@@ -771,7 +780,7 @@
             <div id="loginError" class="muted-note" style="display:none;color:var(--danger);font-weight:600;margin-bottom:10px;"></div>
                         <button onclick="submitLogin()" id="loginBtn" class="btn btn-primary">Log in</button>
             <p class="muted-note" style="margin-top:10px;">Forgot PIN? Ask Somik to reset it.</p>
-            <button onclick="toggleJoin(true)" class="btn btn-ghost" style="margin-top:8px;">New here? Join Splitwiser</button>
+            <button onclick="toggleJoin(true)" class="btn btn-ghost" style="margin-top:8px;">New here? Join Hisab</button>
             </div>
             <div id="joinWrap" style="display:none;margin-top:14px;border-top:1px solid #e5e7eb;padding-top:14px;">
                 <label class="field">Your full name</label><input id="joinName" placeholder="e.g. Priya Sharma">
@@ -792,8 +801,14 @@
     </div>
 
     <div class="container">
-        <p class="eyebrow">Splitwiser</p>
-        <h1 class="hero-title">Split expenses.<br>Stay friends.</h1>
+        <p class="eyebrow"><svg class="hisab-logo" aria-hidden="true" focusable="false" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="Hisab logo">
+  <rect width="512" height="512" rx="112" fill="#101827"/>
+  <rect x="136" y="112" width="80" height="288" rx="20" fill="#ffffff"/>
+  <rect x="296" y="112" width="80" height="288" rx="20" fill="#00a79a"/>
+  <path d="M216 232h38l-16 48h-22z" fill="#0066cc"/>
+  <path d="M266 232h30v48h-46z" fill="#ffffff"/>
+</svg>Hisab</p>
+        <h1 class="hero-title">Hisab clear.<br>Dosti clear.</h1>
         <p class="hero-sub">Every shared cost, settled simply — you only ever see what involves you.</p>
 
         <!-- Context bar: who am I + which group -->
@@ -2929,7 +2944,7 @@
         }
         function remindLink(name, amt) {
             const me = currentMe(); const myUpi = upiFor(me);
-            let msg = `Hi ${name}, friendly reminder: you owe me ${fmt(amt)} on Splitwiser.`;
+            let msg = `Hi ${name}, friendly reminder: you owe me ${fmt(amt)} on Hisab.`;
             if (myUpi && baseCurrency()==='INR') msg += ` You can pay me at UPI: ${myUpi}.`;
             msg += `\n${APP_LINK}`;
             return "https://wa.me/?text=" + encodeURIComponent(msg);
@@ -3143,7 +3158,7 @@
             let lines = Object.keys(vsMe).filter(u=>u!==me && Math.abs(vsMe[u])>=0.5)
                 .map(u => vsMe[u]>0 ? `• ${u} owes you ${fmt0(vsMe[u])}` : `• You owe ${u} ${fmt0(Math.abs(vsMe[u]))}`);
             const text =
-                `*🧾 SPLITWISER STATEMENT*\n${monthName} • ${g==='All'?'All groups':g}\n` +
+                `*🧾 HISAB STATEMENT*\n${monthName} • ${g==='All'?'All groups':g}\n` +
                 `---------------------------------\n` +
                 `Group spent this month: ${fmt0(t.groupTotal)}\n` +
                 `Your share this month: ${fmt0(t.myShare)}\n` +
@@ -3170,7 +3185,7 @@
             try {
                 const blob = new Blob([csv], {type:'text/csv;charset=utf-8;'});
                 const url = URL.createObjectURL(blob); const a = document.createElement('a');
-                a.href = url; a.download = `splitwiser_${g}_${new Date().toISOString().slice(0,10)}.csv`;
+                a.href = url; a.download = `hisab_${g}_${new Date().toISOString().slice(0,10)}.csv`;
                 document.body.appendChild(a); a.click(); document.body.removeChild(a); URL.revokeObjectURL(url);
             } catch(e) { alert("Export not supported in this view. Open the app in a browser tab."); }
         }
@@ -3349,7 +3364,7 @@
         <div id="swTourSpot"></div>
         <div id="swTourCard">
             <p class="eyebrow" id="swTourStep">Welcome</p>
-            <h2 id="swTourTitle">Welcome to Splitwiser</h2>
+            <h2 id="swTourTitle">Welcome to Hisab</h2>
             <p id="swTourBody"></p>
             <div class="sw-tour-row">
                 <button type="button" class="btn" id="swTourBack">Back</button>
@@ -3366,7 +3381,7 @@
       'use strict';
       function $(id){ return document.getElementById(id); }
       var steps = [
-        {sel:'#loginOverlay .modal-box', eyebrow:'Welcome', title:'Welcome to Splitwiser', body:'Log in with your name and PIN — or tap “New here? Join Splitwiser” to create your account in seconds. You only ever see transactions involving you.'},
+        {sel:'#loginOverlay .modal-box', eyebrow:'Welcome', title:'Welcome to Hisab', body:'Log in with your name and PIN — or tap “New here? Join Hisab” to create your account in seconds. You only ever see transactions involving you.'},
         {sel:'#tab-add .card', tab:'add', eyebrow:'Step 1 · Add', title:'Add an expense', body:'Describe it, enter the total, search who is involved, and split equally, by exact amount, percent, or shares. Negative total? That logs a refund.'},
         {sel:'#nav-dash', tab:'dash', eyebrow:'Step 2 · Dashboard', title:'See who owes whom', body:'Your balances update automatically, with a spend snapshot for the week, month, and year.'},
         {sel:'#tab-dash .card', tab:'dash', eyebrow:'Step 3 · Settle', title:'Settle up in one tap', body:'“Settle up” finds the fewest payments involving you — with UPI pay links where available.'},
