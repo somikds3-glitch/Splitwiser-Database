@@ -621,6 +621,15 @@
         </div>
     </div>
 
+    <!-- ===== Bill detail modal ===== -->
+    <div id="billDetailModal" class="modal-overlay">
+        <div class="modal-box">
+            <div style="font-size:1.2rem;font-weight:800;margin-bottom:10px;">🧾 Bill detail</div>
+            <div id="billDetailBody"></div>
+            <button onclick="closeModal('billDetailModal')" class="btn btn-ghost" style="margin-top:10px;">Close</button>
+        </div>
+    </div>
+
     <!-- ===== Edit expense modal ===== -->
     <div id="editModal" class="modal-overlay">
         <div class="modal-box">
@@ -1683,7 +1692,7 @@
             const me = currentMe(), g = currentGroup();
             const items = expenses.filter(e => inGroup(e,g) && (e.payer===me || e.beneficiary===me))
                 .map(e=>[expTs(e),e]).sort((a,b)=>(b[0]?b[0].getTime():0)-(a[0]?a[0].getTime():0)).slice(0,5).map(x=>x[1]);
-            box.innerHTML = items.length ? items.map(e => `<div class="hist-row" style="padding:12px 0;border-bottom:1px solid #eee;display:flex;justify-content:space-between;gap:10px;"><div style="min-width:0;"><div style="font-weight:600;">${esc(e.desc)}</div><div class="muted-note">${esc(e.payer)} → ${esc(e.beneficiary)}</div></div><div style="font-weight:700;white-space:nowrap;">${fmt(Math.abs(e.amount))}</div></div>`).join('')
+            box.innerHTML = items.length ? items.map(e => `<div class="hist-row" onclick="openBillDetail(${e.id})" style="cursor:pointer;padding:12px 0;border-bottom:1px solid #eee;display:flex;justify-content:space-between;gap:10px;"><div style="min-width:0;"><div style="font-weight:600;">${esc(e.desc)}</div><div class="muted-note">${esc(e.payer)} → ${esc(e.beneficiary)}</div></div><div style="font-weight:700;white-space:nowrap;">${fmt(Math.abs(e.amount))}</div></div>`).join('')
                 : '<div class="muted-note" style="padding:10px 0;">No entries yet — tap + to add your first expense.</div>';
         }
         function switchTab(tab) {
@@ -2137,6 +2146,19 @@
         }
         function hideSnack() { document.getElementById('snackbar').style.display='none'; lastDeleted=null; }
 
+        function openBillDetail(id) {
+            const rec = expenses.find(e => String(e.id) === String(id)); if (!rec) { alert('Entry not found — refresh and try again.'); return; }
+            const box = document.getElementById('billDetailBody'); const m = rec.meta;
+            if (!m || m.kind !== 'bill' || !Array.isArray(m.items)) {
+                box.innerHTML = `<div style="font-weight:700;">${esc(rec.desc)}</div><div class="muted-note">${esc(rec.payer)} paid for ${esc(rec.beneficiary)} • ${fmt(rec.amount)}</div><p class="muted-note" style="margin-top:12px;">Bill item detail not recorded for this transaction. Item-level detail is saved for new bill splits.</p>`;
+            } else {
+                const code = m.currency || baseCurrency();
+                const items = m.items.map(it=>`<div class="dash-row"><span>${esc(it.name)} × ${esc(String(it.qty))}<br><span class="muted-note">Shared by: ${esc((it.sharedBy||[]).join(', '))}</span></span><span style="font-weight:700;">${fmtCode(it.line,code)}</span></div>`).join('');
+                const people = (m.perPerson||[]).map(p=>`<div class="dash-row"><span>${esc(p.name)}${p.name===m.payer?' — own share':' owes '+esc(m.payer)}</span><span style="font-weight:700;">${fmtCode(p.total,code)}</span></div>`).join('');
+                box.innerHTML = `<div style="font-weight:700;">${esc(m.desc||rec.desc)}</div><div class="muted-note">Paid by ${esc(m.payer||rec.payer)} • ${esc(m.group||expGroup(rec))}</div><div style="margin-top:12px;">${items}</div><div class="muted-note" style="margin-top:10px;">Items ${fmtCode(m.itemsTotal,code)}${m.discount>0?' − discount '+fmtCode(m.discount,code):''} + tax ${fmtCode(m.tax,code)} + service ${fmtCode(m.service,code)} = <b>${fmtCode(m.grand,code)}</b></div><div style="margin-top:10px;">${people}</div>`;
+            }
+            openModal('billDetailModal');
+        }
         function openEdit(id) {
             const rec = expenses.find(e => String(e.id) === String(id)); if (!rec) { alert('Entry not found — refresh and try again.'); return; }
             if (rec.payer !== authName) { alert("Only the person who paid can edit this."); return; }
@@ -2351,7 +2373,7 @@
                 if(!it.people.size){ alert('Add at least one person for "'+(it.name||'an item')+'".'); return; }
                 if(!(Number(it.price)>0)){ alert('Enter a price for "'+(it.name||'an item')+'".'); return; }
             }
-            const {totals,grand}=billPersonTotals();
+            const {sub,totals,itemsTotal,discount,tax,service,grand}=billPersonTotals();
             const sum=Object.values(totals).reduce((a,b)=>a+b,0);
             if(Math.abs(sum-grand)>0.05){ alert('Totals do not match the bill. Check items/tax.'); return; }
             const desc=(document.getElementById('billDesc').value.trim()||('Bill split: '+new Date().toLocaleDateString('en-IN')));
@@ -2359,8 +2381,9 @@
             const billDateVal=document.getElementById('billDate').value;
             const stamp=Date.now(), ts=billDateVal?new Date(billDateVal+'T12:00:00').toISOString():new Date().toISOString();
             const bcurr=groupCurrency(billGroup);
+            const billMeta={kind:'bill',version:1,desc,payer:effectiveBillPayer(),group:billGroup,date:ts,currency:bcurr.code,rate:bcurr.rate,items:billItems.map(it=>({name:String(it.name||'Item'),qty:Number(it.qty)||1,price:Number(it.price)||0,line:Math.round((Number(it.qty)||0)*(Number(it.price)||0)*100)/100,sharedBy:[...it.people]})),itemsTotal:Math.round(itemsTotal*100)/100,discount:Math.round(discount*100)/100,tax:Math.round(tax*100)/100,service:Math.round(service*100)/100,grand:Math.round(grand*100)/100,perPerson:Object.keys(totals).map(p=>({name:p,subtotal:Math.round((sub[p]||0)*100)/100,total:Math.round(totals[p]*100)/100}))};
             const records=Object.keys(totals).filter(p=>totals[p]>0.005)
-              .map(p=>mkRec(stamp,desc+currTag(bcurr,grand),Math.round(totals[p]*bcurr.rate*100)/100,effectiveBillPayer(),p,'Food & Dining',billGroup,ts,currencyFields(bcurr,totals[p])));
+              .map(p=>Object.assign(mkRec(stamp,desc+currTag(bcurr,grand),Math.round(totals[p]*bcurr.rate*100)/100,effectiveBillPayer(),p,'Food & Dining',billGroup,ts,currencyFields(bcurr,totals[p])),{meta:billMeta}));
             if(!records.length){ alert('Nothing to save.'); return; }
             if(!setBusy('billSaveBtn',true)) return;
             try{
@@ -2838,7 +2861,7 @@
                     <div style="min-width:0;"><div style="font-weight:600;color:#1f2937;display:flex;gap:6px;align-items:center;flex-wrap:wrap;">${esc(e.desc)} ${catPill} ${fxPill}</div>
                     <div class="muted-note">${actionText} • ${dateStr}</div></div>
                     <div style="text-align:right;white-space:nowrap;"><div style="font-weight:700;">${fmt(amt)}</div>
-                    <div style="margin-top:6px;">${e.payer===authName ? `${settlement?'':`<button class="btn-edit" onclick="openEdit(${e.id})">Edit</button>`}<button class="btn-delete" onclick="deleteExpense(${e.id})">Delete</button>` : ''}</div></div>
+                    <div style="margin-top:6px;"><button class="btn-edit" onclick="openBillDetail(${e.id})">Details</button>${e.payer===authName ? `${settlement?'':`<button class="btn-edit" onclick="openEdit(${e.id})">Edit</button>`}<button class="btn-delete" onclick="deleteExpense(${e.id})">Delete</button>` : ''}</div></div>
                 </div>`;
             }).join('') + (totalItems > items.length ? `<button class="btn" style="margin-top:14px;" onclick="showMoreHistory()">Show more (${items.length} of ${totalItems})</button>` : '');
         }
