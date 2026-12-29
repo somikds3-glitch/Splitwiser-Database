@@ -42,7 +42,7 @@
         a{color:var(--primary-dark);text-decoration:none}
         a:hover{text-decoration:underline}
 
-        .hisab-logo{width:28px;height:28px;display:inline-block;vertical-align:-7px;margin-right:8px}.hisab-logo-lg{width:48px;height:48px;vertical-align:-14px;margin-right:10px}
+        .hisab-logo{width:28px;height:28px;border-radius:50%;object-fit:cover;display:inline-block;vertical-align:-7px;margin-right:8px}.hisab-logo-lg{width:48px;height:48px;vertical-align:-14px;margin-right:10px}
         /* ---------- Layout ---------- */
         .container{max-width:560px;margin:0 auto;}
         .card{
@@ -811,13 +811,7 @@
     <!-- ===== Login overlay (PIN per person) ===== -->
     <div id="loginOverlay" class="modal-overlay" style="display:flex;">
         <div class="modal-box">
-            <div style="font-size:1.3rem;font-weight:800;margin-bottom:6px;"><svg class="hisab-logo hisab-logo-lg" aria-hidden="true" focusable="false" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="Hisab logo">
-  <rect width="512" height="512" rx="112" fill="#101827"/>
-  <rect x="136" y="112" width="80" height="288" rx="20" fill="#ffffff"/>
-  <rect x="296" y="112" width="80" height="288" rx="20" fill="#00a79a"/>
-  <path d="M216 232h38l-16 48h-22z" fill="#0066cc"/>
-  <path d="M266 232h30v48h-46z" fill="#ffffff"/>
-</svg>Hisab login</div>
+            <div style="font-size:1.3rem;font-weight:800;margin-bottom:6px;"><img class="hisab-logo" src="hisab-icon.png" alt="Hisab logo" style="border-radius:50%;">Hisab login</div>
             <p class="muted-note" style="margin-bottom:6px;font-weight:700;">Hisab clear, dosti clear.</p>
             <p class="muted-note" style="margin-bottom:14px;">You only ever see transactions involving you.</p>
             <div id="loginWrap">
@@ -858,13 +852,7 @@
     </div>
 
     <div class="container">
-        <p class="eyebrow"><svg class="hisab-logo" aria-hidden="true" focusable="false" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="Hisab logo">
-  <rect width="512" height="512" rx="112" fill="#101827"/>
-  <rect x="136" y="112" width="80" height="288" rx="20" fill="#ffffff"/>
-  <rect x="296" y="112" width="80" height="288" rx="20" fill="#00a79a"/>
-  <path d="M216 232h38l-16 48h-22z" fill="#0066cc"/>
-  <path d="M266 232h30v48h-46z" fill="#ffffff"/>
-</svg>Hisab</p>
+        <p class="eyebrow"><img class="hisab-logo" src="hisab-icon.png" alt="Hisab logo" style="border-radius:50%;">Hisab</p>
         <h1 class="hero-title">Hisab clear.<br>Dosti clear.</h1>
         <p class="hero-sub">Every shared cost, settled simply — you only ever see what involves you.</p>
 
