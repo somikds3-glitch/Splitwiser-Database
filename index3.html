@@ -638,6 +638,29 @@
           .dir-pill.neutral{background:#262626;color:#A8A8A8}
           .money-plus{color:var(--recv)} .money-minus{color:var(--pay)}
         }
+        /* ===== Settlement demarcation: navy/gold closing band + sealed rows =====
+           A settlement ends a chapter between two people; it is never an
+           ordinary line item. Static paint only, no blur/shadow/motion. */
+        .settle-band{margin:10px 0;padding:14px 16px;border-radius:16px;cursor:pointer;
+          background:linear-gradient(135deg,#0B1F4A,#16306B);color:#FFF8E1;
+          border:1px solid #C9A227;display:flex;justify-content:space-between;align-items:center;gap:12px}
+        .settle-band .settle-seal{flex:0 0 auto;width:34px;height:34px;border-radius:50%;
+          border:2px solid #E3B93E;color:#F2C94C;display:inline-flex;align-items:center;justify-content:center;
+          font-weight:900;font-size:17px}
+        .settle-band .settle-label{letter-spacing:.18em;font-weight:900;font-size:12px;color:#F2C94C}
+        .settle-band .settle-who{font-weight:700;margin-top:2px}
+        .settle-band .settle-meta{color:#C9D4F2;font-size:13px;margin-top:2px}
+        .settle-band .settle-amt{font-weight:900;font-size:18px;color:#F2C94C;white-space:nowrap;font-variant-numeric:tabular-nums}
+        .settle-band .btn-edit,.settle-band .btn-delete{background:rgba(255,248,225,.14);color:#FFF8E1;border:1px solid rgba(227,185,62,.55)}
+        .sealed-row{opacity:.62}
+        .sealed-row::before{background:repeating-linear-gradient(180deg,#C9A227 0 5px,#DBDBDB 5px 10px)}
+        .seal-chip{display:inline-flex;align-items:center;gap:4px;padding:2px 9px;border-radius:980px;
+          background:#0B1F4A;color:#F2C94C;font-size:12px;font-weight:800;white-space:nowrap}
+        @media (prefers-color-scheme:dark){
+          .settle-band{background:linear-gradient(135deg,#081633,#10254F);border-color:#E3B93E}
+          .sealed-row::before{background:repeating-linear-gradient(180deg,#E3B93E 0 5px,#363636 5px 10px)}
+          .seal-chip{background:#10254F;color:#F2C94C;border:1px solid rgba(227,185,62,.6)}
+        }
 @media(prefers-color-scheme:dark){#baseCurrCode,#tripCurrCode,#tripCurrRate,#tripCurrFetch{background:#262626!important;color:#FAFAFA!important}select,input{color-scheme:dark}}
 </style>
 </head>
@@ -1762,7 +1785,9 @@
             const items = expenses.filter(e => inGroup(e,g) && (e.payer===me || e.beneficiary===me))
                 .map(e=>[expTs(e),e]).sort((a,b)=>(b[0]?b[0].getTime():0)-(a[0]?a[0].getTime():0)).slice(0,5).map(x=>x[1]);
             box.innerHTML = items.length ? items.map(e => { const net=(e.payer===me&&e.beneficiary!==me)?Math.abs(e.amount):((e.beneficiary===me&&e.payer!==me)?-Math.abs(e.amount):0);
-                return `<div class="hist-row dir-row ${dirCls(net)}" onclick="openBillDetail(${e.id})" style="cursor:pointer;padding:12px 0;border-bottom:1px solid var(--hairline);display:flex;justify-content:space-between;gap:10px;"><div style="min-width:0;"><div style="font-weight:600;">${esc(e.desc)}</div><div class="muted-note">${esc(e.payer)} → ${esc(e.beneficiary)}</div></div><div>${dirPill(net,fmt(Math.abs(e.amount)))}</div></div>`; }).join('')
+                if (expType(e)==='settlement') { const t=expTs(e); return settleBandHTML(e, t?t.toLocaleDateString('en-IN',{day:'numeric',month:'short'}):(e.date||''), ''); }
+                const sealed=isSealedRow(e);
+                return `<div class="hist-row dir-row ${dirCls(net)}${sealed?' sealed-row':''}" onclick="openBillDetail(${e.id})" style="cursor:pointer;padding:12px 0;border-bottom:1px solid var(--hairline);display:flex;justify-content:space-between;gap:10px;"><div style="min-width:0;"><div style="font-weight:600;">${esc(e.desc)} ${sealed?'<span class="seal-chip">✓ settled</span>':''}</div><div class="muted-note">${esc(e.payer)} → ${esc(e.beneficiary)}</div></div><div>${dirPill(net,fmt(Math.abs(e.amount)))}</div></div>`; }).join('')
                 : '<div class="muted-note" style="padding:10px 0;">No entries yet — tap + to add your first expense.</div>';
         }
         function switchTab(tab) {
@@ -2224,6 +2249,50 @@
             return (isFinite(id) && id > 1e11) ? 's' + Math.floor(id)
                 : [e.desc, e.payer, e.ts || e.date || ''].join('|');
         }
+        // ---- Settlement sealing ----
+        // A settlement seals earlier person-to-person rows between exactly
+        // that pair in the same group. Multi-person bills stay unsealed:
+        // settling with one person does not close the bill for the others.
+        function txnParticipants(rows) {
+            const people = new Set();
+            (rows||[]).forEach(r => {
+                people.add(r.payer); people.add(r.beneficiary);
+                const m = r.meta;
+                if (m && Array.isArray(m.perPerson)) m.perPerson.forEach(x => { if (x && x.name) people.add(x.name); });
+                if (m && Array.isArray(m.items)) m.items.forEach(it => {
+                    if (Array.isArray(it.sharedBy)) it.sharedBy.forEach(n => people.add(n));
+                    if (it.shares) Object.keys(it.shares).forEach(n => people.add(n));
+                });
+            });
+            return people;
+        }
+        function rowTime(e) { const t = expTs(e); return t ? t.getTime() : (Number(e.id) > 1e11 ? Number(e.id) : 0); }
+        function isSealedRow(e) {
+            if (!e || expType(e) === 'settlement' || isSelf(e)) return false;
+            const siblings = expenses.filter(x => txnKey(x) === txnKey(e));
+            if (txnParticipants(siblings).size > 2) return false;   // multi-person bill
+            const pair = [e.payer, e.beneficiary].sort().join('|');
+            const when = rowTime(e);
+            return expenses.some(x => expType(x) === 'settlement'
+                && expGroup(x) === expGroup(e)
+                && [x.payer, x.beneficiary].sort().join('|') === pair
+                && rowTime(x) >= when);
+        }
+        function isSealedTxn(t) {
+            if (!t || !t.rows || !t.rows.length) return false;
+            if (expType(t.rep) === 'settlement') return false;
+            if (txnParticipants(t.rows).size > 2) return false;
+            return t.rows.some(r => isSealedRow(r));
+        }
+        function settleBandHTML(e, dateStr, actionsHTML) {
+            return `<div class="hist-row settle-band" onclick="openBillDetail(${e.id})" role="button" tabindex="0" aria-label="Settled: ${esc(e.payer)} paid ${esc(e.beneficiary)} ${esc(fmt(Math.abs(e.amount)))}">
+                    <span class="settle-seal" aria-hidden="true">✓</span>
+                    <div style="min-width:0;flex:1;"><div class="settle-label">SETTLED</div>
+                    <div class="settle-who">${esc(e.payer)} paid ${esc(e.beneficiary)}</div>
+                    <div class="settle-meta">${esc(expGroup(e))}${dateStr ? ' • ' + esc(dateStr) : ''} • chapter closed</div></div>
+                    <div style="text-align:right;"><div class="settle-amt">${esc(fmt(Math.abs(e.amount)))}</div>${actionsHTML || ''}</div>
+                </div>`;
+        }
         // Collapse per-person split rows into one transaction per bill/expense,
         // keeping only transactions involving me. Server already only sends
         // rows involving me, so a beneficiary sees their own row and the
@@ -2296,8 +2365,10 @@
                     : (t.owedToYou > 0.004 ? `others owe you ${fmt(t.owedToYou)}` : '');
                 const detail = t.meta ? '🧾 bill items saved' : 'no item detail recorded';
                 const net=t.owedToYou-t.youOwe;
-                return `<div class="hist-row dir-row ${dirCls(net)}" role="button" tabindex="0" onclick="openBillDetail(${e.id})" style="cursor:pointer;padding:12px 0;border-bottom:1px solid var(--hairline);display:flex;justify-content:space-between;align-items:center;gap:10px;">
-                    <div style="min-width:0;"><div style="font-weight:600;">${esc(e.desc)}</div>
+                if (expType(e)==='settlement') return settleBandHTML(e, dateStr, '');
+                const sealed=isSealedTxn(t);
+                return `<div class="hist-row dir-row ${dirCls(net)}${sealed?' sealed-row':''}" role="button" tabindex="0" onclick="openBillDetail(${e.id})" style="cursor:pointer;padding:12px 0;border-bottom:1px solid var(--hairline);display:flex;justify-content:space-between;align-items:center;gap:10px;">
+                    <div style="min-width:0;"><div style="font-weight:600;">${esc(e.desc)} ${sealed?'<span class="seal-chip">✓ settled</span>':''}</div>
                     <div class="muted-note">Paid by ${esc(e.payer)}${dateStr ? ' • ' + esc(dateStr) : ''} • ${detail}</div>
                     <div class="muted-note">${[share, owe].filter(Boolean).join(' • ')}</div></div>
                     <div style="display:flex;align-items:center;gap:8px;">${Math.abs(net)>0.004?dirPill(net,fmt(Math.abs(net))):''}<span style="font-weight:700;">›</span></div></div>`;
@@ -3266,8 +3337,13 @@
                 const fxPill = (e.currency && e.origAmount != null && (e.currency !== baseCurrency() || (e.fxRate && Number(e.fxRate) !== 1)))
                     ? `<span class="pill" title="Original amount and exchange rate">${esc(e.currency)} ${esc(String(Math.round(Number(e.origAmount)*100)/100))}${e.fxRate ? ' @' + esc(String(e.fxRate)) : ''}${e.fxSource ? ' ' + esc(e.fxSource) : ''}${e.fxDate ? ' ' + esc(e.fxDate) : ''}</span>` : '';
                 const net=(e.payer===me&&e.beneficiary!==me)?Math.abs(amt):((e.beneficiary===me&&e.payer!==me)?-Math.abs(amt):0);
-                return header + `<div class="hist-row dir-row ${dirCls(net)}" onclick="openBillDetail(${e.id})" style="cursor:pointer;padding:14px 0;border-bottom:1px solid var(--hairline);display:flex;justify-content:space-between;align-items:center;gap:10px;">
-                    <div style="min-width:0;"><div style="font-weight:600;display:flex;gap:6px;align-items:center;flex-wrap:wrap;">${esc(e.desc)} ${catPill} ${fxPill}</div>
+                if (settlement) {
+                    const acts = `<div style="margin-top:6px;"><button class="btn-edit" onclick="event.stopPropagation();openBillDetail(${e.id})">Details</button>${e.payer===authName ? `<button class="btn-delete" onclick="event.stopPropagation();deleteExpense(${e.id})">Delete</button>` : ''}</div>`;
+                    return header + settleBandHTML(e, dateStr, acts);
+                }
+                const sealed=isSealedRow(e);
+                return header + `<div class="hist-row dir-row ${dirCls(net)}${sealed?' sealed-row':''}" onclick="openBillDetail(${e.id})" style="cursor:pointer;padding:14px 0;border-bottom:1px solid var(--hairline);display:flex;justify-content:space-between;align-items:center;gap:10px;">
+                    <div style="min-width:0;"><div style="font-weight:600;display:flex;gap:6px;align-items:center;flex-wrap:wrap;">${esc(e.desc)} ${sealed?'<span class="seal-chip">✓ settled</span>':''} ${catPill} ${fxPill}</div>
                     <div class="muted-note">${actionText} • ${dateStr}</div></div>
                     <div style="text-align:right;white-space:nowrap;"><div>${dirPill(net,fmt(amt))}</div>
                     <div style="margin-top:6px;"><button class="btn-edit" onclick="event.stopPropagation();openBillDetail(${e.id})">Details</button>${e.payer===authName ? `${settlement?'':`<button class="btn-edit" onclick="event.stopPropagation();openEdit(${e.id})">Edit</button>`}<button class="btn-delete" onclick="event.stopPropagation();deleteExpense(${e.id})">Delete</button>` : ''}</div></div>
