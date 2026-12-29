@@ -3035,15 +3035,15 @@
                         ${payLink}
                         ${p.from === authName
                             ? `<button class="btn-edit" onclick="recordSettlement('${encJs(p.from)}','${encJs(p.to)}',${p.amount},'${encJs(p.group)}',this)">Record paid</button>`
-                            : `<span class="muted-note">${esc(p.from)} records it when they pay</span>`}
+                            : `<button class="btn-edit" onclick="recordSettlement('${encJs(p.from)}','${encJs(p.to)}',${p.amount},'${encJs(p.group)}',this)">Mark received</button>`}
                     </div></div>`;
             }).join('');
             openModal('settleModal');
         }
         async function recordSettlement(from, to, amount, group, btn) {
-            if (from !== authName) { alert("Only " + from + " can record this payment."); return; }
+            if (from !== authName && to !== authName) { alert("Only " + from + " or " + to + " can record this settlement."); return; }
             if (!group) { alert("Select a group first so the settlement clears the right balance."); return; }
-            if (!confirm(`Record that ${from} paid ${to} ${fmt(amount)} in ${group}?`)) return;
+            if (!confirm(to===authName?`Mark received: ${from} paid you ${fmt(amount)} in ${group}?`:`Record that ${from} paid ${to} ${fmt(amount)} in ${group}?`)) return;
             if (btn && !setBusy(btn, true)) return;
             const stamp = Date.now();
             const record = {
