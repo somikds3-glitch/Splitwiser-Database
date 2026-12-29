@@ -1,0 +1,17 @@
+{
+  "name": "Hisab",
+  "short_name": "Hisab",
+  "start_url": "index3.html",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#101827",
+  "theme_color": "#101827",
+  "icons": [
+    {
+      "src": "hisab-icon.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    }
+  ]
+}

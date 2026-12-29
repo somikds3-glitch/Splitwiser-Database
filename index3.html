@@ -4,6 +4,8 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
     <title>Hisab — Hisab clear, dosti clear</title>
+    <link rel="manifest" href="manifest.webmanifest">
+    <meta name="theme-color" content="#101827">
     <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%20512%20512%22%20role%3D%22img%22%20aria-label%3D%22Hisab%20logo%22%3E%0A%20%20%3Crect%20width%3D%22512%22%20height%3D%22512%22%20rx%3D%22112%22%20fill%3D%22%23101827%22%2F%3E%0A%20%20%3Crect%20x%3D%22136%22%20y%3D%22112%22%20width%3D%2280%22%20height%3D%22288%22%20rx%3D%2220%22%20fill%3D%22%23ffffff%22%2F%3E%0A%20%20%3Crect%20x%3D%22296%22%20y%3D%22112%22%20width%3D%2280%22%20height%3D%22288%22%20rx%3D%2220%22%20fill%3D%22%2300a79a%22%2F%3E%0A%20%20%3Cpath%20d%3D%22M216%20232h38l-16%2048h-22z%22%20fill%3D%22%230066cc%22%2F%3E%0A%20%20%3Cpath%20d%3D%22M266%20232h30v48h-46z%22%20fill%3D%22%23ffffff%22%2F%3E%0A%3C%2Fsvg%3E">
     <style>
         /* ============================================================
@@ -839,8 +841,8 @@
             </div>
             <div id="joinWrap" style="display:none;margin-top:14px;border-top:1px solid #e5e7eb;padding-top:14px;">
                 <label class="field">Your full name</label><input id="joinName" placeholder="e.g. Priya Sharma">
-                <label class="field">Email (or phone below)</label><input id="joinEmail" type="email" placeholder="you@example.com">
-                <label class="field">WhatsApp phone (if no email)</label><input id="joinPhone" type="tel" inputmode="tel" placeholder="9876543210">
+                <label class="field">Email (required — reminders come here)</label><input id="joinEmail" type="email" placeholder="you@example.com">
+                <label class="field">WhatsApp phone (optional extra)</label><input id="joinPhone" type="tel" inputmode="tel" placeholder="9876543210">
                 <label class="field">UPI ID (optional)</label><input id="joinUpi" placeholder="name@upi">
                 <label class="field">Set your PIN</label><input type="password" id="joinPin" inputmode="numeric" placeholder="4-8 digit PIN" maxlength="8">
                 <label class="field">Confirm PIN</label><input type="password" id="joinPin2" inputmode="numeric" placeholder="Repeat PIN" maxlength="8">
@@ -1139,6 +1141,12 @@
             </div>
             </div>
             <div class="card">
+                <div class="card-header">🔔 Reminder pop-ups</div>
+                <p class="muted-note" style="margin:8px 0 12px;">Get a phone pop-up when someone reminds you. Email still comes too. On iPhone, add Hisab to Home Screen first, then enable.</p>
+                <button onclick="enablePush()" id="pushBtn" class="btn btn-sm" style="background:var(--fill,#EFEFEF);color:#262626;margin-top:4px;">Enable pop-ups</button>
+                <p class="muted-note" id="pushNote" style="margin-top:8px;"></p>
+            </div>
+            <div class="card">
                 <div class="card-header">🧮 Calculator</div>
                 <p class="muted-note" style="margin:8px 0 12px;">Quick maths for splits, tips and conversions. Also available beside amount fields.</p>
                 <button onclick="openCalcStandalone()" class="btn btn-sm" style="background:var(--fill,#EFEFEF);color:#262626;margin-top:4px;">Open calculator</button>
@@ -1153,8 +1161,8 @@
             <div class="card">
                 <div class="card-header">👥 Add / upgrade person</div>
                 <input type="text" id="newUserName" placeholder="Name">
-                <input type="email" id="newUserEmail" placeholder="Email ID (or phone below)">
-                <input type="tel" id="newUserPhone" inputmode="tel" placeholder="WhatsApp phone (if no email)">
+                <input type="email" id="newUserEmail" placeholder="Email ID (required)">
+                <input type="tel" id="newUserPhone" inputmode="tel" placeholder="WhatsApp phone (optional extra)">
                 <input type="text" id="newUserUpi" placeholder="UPI ID (optional, e.g. name@okhdfc)">
                 <button onclick="addOrUpgradeUser()" id="addUserBtn" class="btn btn-sm" style="margin-top:4px;">Add / upgrade</button>
                 <p class="muted-note" style="margin-top:8px;">A UPI ID lets others pay this person with one tap from the dashboard.</p>
@@ -1381,8 +1389,8 @@
             const err=document.getElementById('joinError');
             const showErr=m=>{err.textContent=m;err.style.display='block';};
             if(!name) return showErr('Enter your name.');
-            if(email && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) return showErr('Enter a valid email.');
-            if(!email && phone.replace(/[^0-9]/g,'').length<10) return showErr('Enter an email, or a WhatsApp phone number.');
+            if(!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) return showErr('Email is required — reminders are sent there.');
+            if(phone && phone.replace(/[^0-9]/g,'').length<10) return showErr('Check the optional phone number, or leave it blank.');
             if(!/^[0-9]{4,8}$/.test(pin)) return showErr('PIN must be 4-8 digits.');
             if(pin!==document.getElementById('joinPin2').value.trim()) return showErr('PINs do not match.');
             const btn=document.getElementById('joinBtn'); btn.disabled=true; btn.textContent='Joining...';
@@ -1395,7 +1403,7 @@
                 await refreshData(true);
             }catch(e){
                 if(e.message==='already_registered') showErr('That name, email or phone is already registered. Log in instead.');
-                else if(e.message==='invalid_user') showErr('Check your name and email/phone.');
+                else if(e.message==='invalid_user') showErr('Check your name and email (email is required).');
                 else if(e.message==='invalid_pin') showErr('PIN must be 4-8 digits.');
                 else showErr('Could not join. Check your connection and try again.');
             }finally{btn.disabled=false;btn.textContent='Join & log in';}
@@ -2177,7 +2185,7 @@
             const email = document.getElementById('newUserEmail').value.trim().toLowerCase();
             const phone = document.getElementById('newUserPhone').value.trim();
             const upi = document.getElementById('newUserUpi').value.trim();
-            if (!name || (!email && phone.replace(/[^0-9]/g,'').length<10)) { alert("⚠️ Enter name plus email ID or WhatsApp phone."); return; }
+            if (!name || !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) { alert("⚠️ Enter name plus a valid email ID (required). Phone is optional."); return; }
             const existing = users.find(u => getUserName(u).toLowerCase() === name.toLowerCase());
             if (existing && getUserName(existing) !== authName) {
                 alert("Only " + getUserName(existing) + " can update their own email/UPI after logging in.");
@@ -3131,6 +3139,23 @@
             });
             box.innerHTML = html || '<div class="muted-note" style="text-align:center;padding:15px;">All settled up 🎉</div>';
         }
+
+        var VAPID_PUBLIC_KEY = 'BLzAZJjGoPw2Wv_6cyflFbBJnsx4ncFP-bmrrhHZw0QiXdD7y2W4636Q28MC5CeRCg55WqWl5R8OPr4N3J-wSPI';
+        function urlB64ToUint8Array(b){var pad='='.repeat((4-b.length%4)%4);var raw=atob((b+pad).replace(/-/g,'+').replace(/_/g,'/'));var a=new Uint8Array(raw.length);for(var i=0;i<raw.length;i++)a[i]=raw.charCodeAt(i);return a;}
+        async function enablePush(){
+            var note=document.getElementById('pushNote');
+            try{
+                if(!('serviceWorker' in navigator)||!('PushManager' in window)){note.textContent='Pop-ups not supported here. On iPhone: Share → Add to Home Screen, open Hisab from there, then enable.';return;}
+                var reg=await navigator.serviceWorker.register('sw.js');
+                var perm=await Notification.requestPermission();
+                if(perm!=='granted'){note.textContent='Permission not granted — email reminders still work.';return;}
+                var sub=await reg.pushManager.getSubscription();
+                if(!sub) sub=await reg.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:urlB64ToUint8Array(VAPID_PUBLIC_KEY)});
+                await api('save_push_subscription',{subscription:sub.toJSON()});
+                note.textContent='✅ Pop-ups on for this device.';
+            }catch(e){note.textContent='Could not enable pop-ups ('+e.message+'). Email reminders still work.';}
+        }
+        if('serviceWorker' in navigator){window.addEventListener('load',function(){navigator.serviceWorker.register('sw.js').catch(function(){});});}
         async function sendRemind(name, amt) {
             try {
                 const out = await api('send_reminder', { name });
