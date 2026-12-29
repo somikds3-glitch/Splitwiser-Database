@@ -1064,7 +1064,7 @@
         <!-- =========================================================== -->
         <div id="tab-insights" class="tab-page">
             <div class="card">
-                <div class="card-header">📈 Monthly spend <span class="pill" id="insightScope">All</span></div>
+                <div class="card-header">📈 My spend <select onchange="setInsightPeriod(this.value)" style="margin-left:8px;"><option value="week">This week</option><option value="month" selected>This month</option><option value="year">This year</option><option value="all">All time</option></select> <span class="pill" id="insightScope">All</span></div>
                 <div class="chart-wrap" id="barChart"></div>
                 <div class="legend">
                     <span class="legend-item"><span class="legend-swatch" style="background:#d2d2d7;"></span>Group total</span>
@@ -1084,7 +1084,7 @@
             </div>
 
             <div class="card">
-                <div class="card-header">👤 Group: per-person stats</div>
+                <div class="card-header">🏷️ My categories</div><div style="display:flex;gap:8px;"><input id="newCatName" placeholder="e.g. Protein, Badminton" style="flex:1;"><button class="btn btn-primary" onclick="addCustomCat()">Add</button></div><div id="customCatList" class="muted-note" style="margin-top:8px;"></div></div><div class="card"><div class="card-header">👤 Group: per-person stats</div>
                 <div id="personStats"></div>
             </div>
         </div>
@@ -1193,6 +1193,12 @@
         // ***************************************************************
 
         const CATEGORIES = ["Food & Dining","Groceries","Rent","Utilities","Travel","Furniture","Shopping","Entertainment","Health","Other"];
+        function customCats(){ try{return JSON.parse(localStorage.getItem('sw_custom_cats_'+(authName||''))||'[]')}catch(e){return[]} }
+        function allCats(){ return [...CATEGORIES.filter(c=>c!=='Other'),...customCats().filter(c=>!CATEGORIES.includes(c)),'Other']; }
+        function addCustomCat(){ const v=(document.getElementById('newCatName').value||'').trim(); if(!v) return; const a=customCats(); if(!a.includes(v)&&!CATEGORIES.includes(v)){a.push(v); localStorage.setItem('sw_custom_cats_'+(authName||''),JSON.stringify(a));} renderAll(); }
+        function hideCustomCat(c){ const a=customCats().filter(x=>x!==c); localStorage.setItem('sw_custom_cats_'+(authName||''),JSON.stringify(a)); renderAll(); }
+        let insightPeriod='month';
+        function setInsightPeriod(v){ insightPeriod=v; renderInsights(); }
         const CAT_COLORS = {
             "Food & Dining":"#0071e3","Groceries":"#34c759","Rent":"#86868b","Utilities":"#64d2ff",
             "Travel":"#5e5ce6","Furniture":"#aeaeb2","Shopping":"#bf5af2","Entertainment":"#ff9f0a",
@@ -2450,7 +2456,7 @@
             document.getElementById('editId').value = id;
             document.getElementById('editDesc').value = rec.desc;
             document.getElementById('editAmount').value = rec.amount;
-            fillSelect('editCategory', CATEGORIES, expCat(rec));
+            fillSelect('editCategory', allCats(), expCat(rec));
             document.getElementById('editGroup').value = expGroup(rec);
             document.getElementById('editGroupList').innerHTML = [...new Set(expenses.map(expGroup))].map(g=>`<option value="${esc(g)}">`).join('');
             document.getElementById('editPayerChip').innerHTML = personChipHTML(rec.payer, null, false, 'Paid by: ');
@@ -3078,9 +3084,9 @@
 
             document.getElementById('currentUserSelect').innerHTML = authName ? `<option value="${esc(authName)}">${esc(authName)}</option>` : `<option value="">Not logged in</option>`;
 
-            fillSelect('categorySelect', CATEGORIES, (document.getElementById('categorySelect')||{}).value || 'Food & Dining');
+            fillSelect('categorySelect', allCats(), (document.getElementById('categorySelect')||{}).value || 'Food & Dining');
             document.getElementById('adminBtn').style.display = (authName === 'Somik Das') ? '' : 'none';
-            fillSelect('recCategory', CATEGORIES, (document.getElementById('recCategory')||{}).value || 'Rent');
+            fillSelect('recCategory', allCats(), (document.getElementById('recCategory')||{}).value || 'Rent');
 
             // group selector + datalist
             const groups = Array.from(new Set(expenses.map(expGroup))); if (!groups.includes('General')) groups.unshift('General');
@@ -3089,7 +3095,7 @@
             syncFormGroup(false);   // pre-fill the Add-form group box from the top filter (editable)
 
             // history category filter
-            fillSelect('histCategory', ['all', ...CATEGORIES], (document.getElementById('histCategory')||{}).value || 'all', v => v==='all'?'All':v);
+            fillSelect('histCategory', ['all', ...allCats()], (document.getElementById('histCategory')||{}).value || 'all', v => v==='all'?'All':v);
 
             // default date = today (only if empty)
             const dEl = document.getElementById('expenseDate'); if (dEl && !dEl.value) dEl.value = new Date().toISOString().slice(0,10);
@@ -3213,14 +3219,14 @@
             const series = monthlySeries(expenses, g, me, 6);
             document.getElementById('barChart').innerHTML = buildBarSVG(series);
             // donut
-            const cats = categoryTotals(expenses, g, 'month', new Date(), me);
+            const cats = categoryTotals(expenses, g, insightPeriod, new Date(), me); const _tot=Object.values(cats).reduce((a,b)=>a+b,0); const _prevRef=insightPeriod==='week'?addDays(new Date(),-7):insightPeriod==='year'?addMonths(new Date(),-12):addMonths(new Date(),-1); const _prev=Object.values(categoryTotals(expenses,g,insightPeriod,_prevRef,me)).reduce((a,b)=>a+b,0); document.getElementById('donutTitle').textContent='🍩 Categories · '+fmt0(_tot)+(_prev?' ('+(_tot>=_prev?'+':'')+Math.round((_tot-_prev)/_prev*100)+'% vs previous)':'');
             document.getElementById('donutTitle').textContent = me ? `🍩 ${me}'s categories (this month)` : '🍩 Group categories (this month)';
             document.getElementById('budgetTitle').textContent = me ? `🎯 ${me}'s budgets (this month)` : '🎯 Group budgets (this month)';
             renderDonut(cats);
             // budgets
             renderBudgets(cats, g);
             // person stats
-            renderPersonStats(g);
+            renderPersonStats(g); const _cl=document.getElementById('customCatList'); if(_cl) _cl.innerHTML=customCats().map(c=>esc(c)+' <button class="btn-edit" onclick="hideCustomCat(\''+encJs(c)+'\')">hide</button>').join(' · ')||'Defaults plus your own. Hiding keeps past entries.';
         }
 
         function buildBarSVG(series) {
@@ -3277,7 +3283,7 @@
         function renderBudgets(cats, g) {
             const b = getBudgets(g);
             const box = document.getElementById('budgetList');
-            box.innerHTML = CATEGORIES.map(cat => {
+            box.innerHTML = allCats().map(cat => {
                 const spent = cats[cat]||0; const limit = b[cat]||0;
                 const pct = limit? Math.min(100, spent/limit*100) : 0;
                 const over = limit && spent>limit;
