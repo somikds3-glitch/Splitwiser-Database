@@ -3618,12 +3618,13 @@
       'use strict';
       function $(id){ return document.getElementById(id); }
       var steps = [
-        {sel:'#loginOverlay .modal-box', eyebrow:'Welcome', title:'Welcome to Hisab', body:'Log in with your name and PIN — or tap “New here? Join Hisab” to create your account in seconds. You only ever see transactions involving you.'},
-        {sel:'#tab-add .card', tab:'add', eyebrow:'Step 1 · Add', title:'Add an expense', body:'Describe it, enter the total, search who is involved, and split equally, by exact amount, percent, or shares. Negative total? That logs a refund.'},
-        {sel:'#nav-dash', tab:'dash', eyebrow:'Step 2 · Dashboard', title:'See who owes whom', body:'Your balances update automatically, with a spend snapshot for the week, month, and year.'},
-        {sel:'#tab-dash .card', tab:'dash', eyebrow:'Step 3 · Settle', title:'Settle up in one tap', body:'“Settle up” finds the fewest payments involving you — with UPI pay links where available.'},
-        {sel:'#nav-history', tab:'history', eyebrow:'Step 4 · History', title:'History & insights', body:'Search and filter every transaction, export a statement or CSV, and check category insights and budgets.'},
-        {sel:null, eyebrow:'You are set', title:'That is everything', body:'Change your PIN anytime from Profile. Replay this tour whenever you like with the ? button. Happy splitting.'}
+        {sel:'#loginOverlay .modal-box', eyebrow:'Welcome', title:'Welcome to Hisab', body:'Join with your name, email and PIN — reminders come to that email. You only ever see transactions involving you.'},
+        {sel:'#tab-add .card', tab:'add', eyebrow:'Step 1 · Add or scan', title:'Add, or scan the bill', body:'Add an expense manually, or scan the bill photo and tick who shared each item. Uneven? Edit each person\u2019s % — it must total exactly 100%.'},
+        {sel:'#nav-history', tab:'history', eyebrow:'Step 2 · Full breakup', title:'Everyone sees the breakup', body:'Everyone in a bill sees all line items, who shared what, discount, tax, service and the bill photo for 3 days. Only the payer can edit — line by line, photo kept.'},
+        {sel:'#nav-dash', tab:'dash', eyebrow:'Step 3 · Direction', title:'\u2197 receive, \u2199 pay', body:'Teal-mint \u2197 means money coming to you. Coral-amber \u2199 means you pay. Tap a group to drill into its transactions.'},
+        {sel:'#tab-dash .card', tab:'dash', eyebrow:'Step 4 · Settle', title:'Settle, chapter closed', body:'Settle up finds the fewest payments. A settlement gets a navy-gold SETTLED seal — earlier pair rows are marked settled, multi-person bills stay open for others.'},
+        {sel:'#nav-profile', tab:'profile', eyebrow:'Step 5 · Pop-ups', title:'Turn on reminder pop-ups', body:'Profile \u2192 Reminder pop-ups \u2192 Enable. On iPhone, Add to Home Screen first. Email reminders still come too.'},
+        {sel:null, eyebrow:'You are set', title:'Hisab clear, dosti clear', body:'Hisab also tracks your personal expenses. Replay this tour anytime with the ? button.'}
       ];
       var tour=$('swTour'), spot=$('swTourSpot'), card=$('swTourCard');
       if(!tour||!card) return;
