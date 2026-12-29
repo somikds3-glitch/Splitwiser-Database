@@ -606,6 +606,38 @@
           .card[style*="1f2937"] select{background:#121212!important;color:#FAFAFA!important;border-color:#363636!important}
         }
         @media (prefers-reduced-motion:reduce){.btn,.nav-btn,.nav-add-centre .nav-ico{transition:none!important}.btn:active,.nav-add-centre:active .nav-ico{transform:none}}
+
+        /* ===== Directional money system: teal-mint receive / coral-amber pay =====
+           Colour + arrow + edge + weight together, so direction reads at a glance
+           and never by colour alone. Static paint only: no blur, shadow or motion. */
+        :root{--recv:#067A68;--recv-bg:#DFF5EC;--recv-edge:linear-gradient(180deg,#2DD4BF,#0E9F8A);
+              --pay:#B44A0E;--pay-bg:#FDEBDD;--pay-edge:linear-gradient(180deg,#FF8A5C,#F59E0B)}
+        .money-plus{color:var(--recv);font-weight:800}
+        .money-minus{color:var(--pay);font-weight:800}
+        .delta-up{color:var(--pay)} .delta-down{color:var(--recv)}
+        .dir-row{position:relative;padding-left:16px!important}
+        .dir-row::before{content:"";position:absolute;left:0;top:10px;bottom:10px;width:4px;border-radius:4px;background:#DBDBDB}
+        .dir-recv::before{background:var(--recv-edge)}
+        .dir-pay::before{background:var(--pay-edge)}
+        .dir-pill{display:inline-flex;align-items:center;gap:5px;padding:4px 11px;border-radius:980px;
+                  font-weight:800;font-variant-numeric:tabular-nums;white-space:nowrap;line-height:1.35}
+        .dir-pill.recv{background:var(--recv-bg);color:var(--recv)}
+        .dir-pill.pay{background:var(--pay-bg);color:var(--pay)}
+        .dir-pill.neutral{background:#EFEFEF;color:#525252}
+        .dir-legend{display:flex;flex-wrap:wrap;gap:6px;margin:-6px 0 12px}
+        .dir-legend .dir-pill{font-size:12.5px;font-weight:700;padding:3px 9px}
+        /* Balance hero sits on the IG gradient: brighter fills, white-hot text */
+        #tab-dash>.card:first-child .dir-pill.recv{background:rgba(45,255,205,.24);color:#E2FFF5}
+        #tab-dash>.card:first-child .dir-pill.pay{background:rgba(255,170,95,.32);color:#FFF3E4}
+        #tab-dash>.card:first-child .dir-legend .dir-pill.recv{background:rgba(45,255,205,.24);color:#E2FFF5}
+        #tab-dash>.card:first-child .dir-legend .dir-pill.pay{background:rgba(255,170,95,.32);color:#FFF3E4}
+        @media (prefers-color-scheme:dark){
+          :root{--recv:#4ADEB8;--recv-bg:rgba(45,212,191,.16);--pay:#FFB37A;--pay-bg:rgba(249,115,22,.18)}
+          .dir-row::before{background:#363636}
+          .dir-recv::before{background:var(--recv-edge)} .dir-pay::before{background:var(--pay-edge)}
+          .dir-pill.neutral{background:#262626;color:#A8A8A8}
+          .money-plus{color:var(--recv)} .money-minus{color:var(--pay)}
+        }
 @media(prefers-color-scheme:dark){#baseCurrCode,#tripCurrCode,#tripCurrRate,#tripCurrFetch{background:#262626!important;color:#FAFAFA!important}select,input{color-scheme:dark}}
 </style>
 </head>
@@ -975,6 +1007,7 @@
         <div id="tab-dash" class="tab-page active">
             <div class="card">
                 <div class="card-header">📊 Your balances</div>
+                <div class="dir-legend"><span class="dir-pill recv">↗ coming to you</span><span class="dir-pill pay">↙ you pay</span></div>
                 <div id="dashboardList"></div>
                 <button onclick="openSettle()" class="btn btn-primary" style="margin-top:14px;">🤝 Settle up (fewest payments)</button>
             </div>
@@ -982,7 +1015,7 @@
             <div class="card">
                 <div class="card-header">👥 Your groups</div>
                 <p class="muted-note" style="margin-bottom:6px;">Tap a group to see every transaction in it that involves you, then tap a transaction for its item breakup.</p>
-                <div id="groupList"></div>
+                <div id="groupCards"></div>
             </div>
 
             <div class="card">
@@ -1728,7 +1761,8 @@
             const me = currentMe(), g = currentGroup();
             const items = expenses.filter(e => inGroup(e,g) && (e.payer===me || e.beneficiary===me))
                 .map(e=>[expTs(e),e]).sort((a,b)=>(b[0]?b[0].getTime():0)-(a[0]?a[0].getTime():0)).slice(0,5).map(x=>x[1]);
-            box.innerHTML = items.length ? items.map(e => `<div class="hist-row" onclick="openBillDetail(${e.id})" style="cursor:pointer;padding:12px 0;border-bottom:1px solid #eee;display:flex;justify-content:space-between;gap:10px;"><div style="min-width:0;"><div style="font-weight:600;">${esc(e.desc)}</div><div class="muted-note">${esc(e.payer)} → ${esc(e.beneficiary)}</div></div><div style="font-weight:700;white-space:nowrap;">${fmt(Math.abs(e.amount))}</div></div>`).join('')
+            box.innerHTML = items.length ? items.map(e => { const net=(e.payer===me&&e.beneficiary!==me)?Math.abs(e.amount):((e.beneficiary===me&&e.payer!==me)?-Math.abs(e.amount):0);
+                return `<div class="hist-row dir-row ${dirCls(net)}" onclick="openBillDetail(${e.id})" style="cursor:pointer;padding:12px 0;border-bottom:1px solid var(--hairline);display:flex;justify-content:space-between;gap:10px;"><div style="min-width:0;"><div style="font-weight:600;">${esc(e.desc)}</div><div class="muted-note">${esc(e.payer)} → ${esc(e.beneficiary)}</div></div><div>${dirPill(net,fmt(Math.abs(e.amount)))}</div></div>`; }).join('')
                 : '<div class="muted-note" style="padding:10px 0;">No entries yet — tap + to add your first expense.</div>';
         }
         function switchTab(tab) {
@@ -2005,7 +2039,8 @@
             if (!total || selectedUsers.size === 0) { box.innerHTML=''; return; }
             const payer = effectiveExpensePayer(); const shares = expenseShares(total);
             const lines = Array.from(selectedUsers).filter(u => u !== payer && Math.abs(shares[u]) > 0.005)
-                .map(u => `<div class="dash-row"><span>${esc(u)}${u===authName?' (you)':''} owes ${esc(payer)}${payer===authName?' (you)':''}</span><span style="font-weight:700;">${fmt(Math.abs(shares[u]))}</span></div>`);
+                .map(u => { const net=payer===authName?Math.abs(shares[u]):(u===authName?-Math.abs(shares[u]):0);
+                    return `<div class="dash-row dir-row ${dirCls(net)}"><span>${esc(u)}${u===authName?' (you)':''} owes ${esc(payer)}${payer===authName?' (you)':''}</span>${dirPill(net,fmt(Math.abs(shares[u])))}</div>`; });
             if (selectedUsers.has(payer)) lines.push(`<div class="dash-row"><span>${esc(payer)}${payer===authName?' (you)':''} — own share</span><span style="font-weight:700;">${fmt(Math.abs(shares[payer]||0))}</span></div>`);
             box.innerHTML = lines.join('');
         }
@@ -2230,7 +2265,7 @@
             return net > 0 ? `others owe you ${fmt(net)}` : `you owe ${fmt(-net)}`;
         }
         function renderGroups() {
-            const box = document.getElementById('groupList'); if (!box) return;
+            const box = document.getElementById('groupCards'); if (!box) return;
             const me = currentMe();
             if (!me) { box.innerHTML = '<div class="muted-note" style="padding:10px 0;">Log in to see your groups.</div>'; return; }
             const groups = Array.from(groupsOf(me)).sort((a,b) =>
@@ -2239,10 +2274,10 @@
             box.innerHTML = groups.map(g => {
                 const txns = groupTransactions(g);
                 const net = txns.reduce((a,t) => a + t.owedToYou - t.youOwe, 0);
-                return `<div class="hist-row" role="button" tabindex="0" onclick="openGroupDrill('${encJs(g)}')" style="cursor:pointer;padding:12px 0;border-bottom:1px solid #eee;display:flex;justify-content:space-between;align-items:center;gap:10px;">
+                return `<div class="hist-row dir-row ${dirCls(net)}" role="button" tabindex="0" onclick="openGroupDrill('${encJs(g)}')" style="cursor:pointer;padding:12px 0;border-bottom:1px solid var(--hairline);display:flex;justify-content:space-between;align-items:center;gap:10px;">
                     <div style="min-width:0;"><div style="font-weight:700;">👥 ${esc(g)}</div>
-                    <div class="muted-note">${txns.length} transaction${txns.length===1?'':'s'} involving you • ${esc(groupNetText(net))}</div></div>
-                    <div style="font-weight:700;white-space:nowrap;">View ›</div></div>`;
+                    <div class="muted-note">${txns.length} transaction${txns.length===1?'':'s'} involving you</div></div>
+                    <div style="display:flex;align-items:center;gap:8px;">${dirPill(net,Math.abs(net)<0.5?'settled':fmt(Math.abs(net)))}<span style="font-weight:700;">›</span></div></div>`;
             }).join('');
         }
         function openGroupDrill(group) {
@@ -2260,11 +2295,12 @@
                 const owe = t.youOwe > 0.004 ? `you owe ${esc(e.payer)} ${fmt(t.youOwe)}`
                     : (t.owedToYou > 0.004 ? `others owe you ${fmt(t.owedToYou)}` : '');
                 const detail = t.meta ? '🧾 bill items saved' : 'no item detail recorded';
-                return `<div class="hist-row" role="button" tabindex="0" onclick="openBillDetail(${e.id})" style="cursor:pointer;padding:12px 0;border-bottom:1px solid #eee;display:flex;justify-content:space-between;align-items:center;gap:10px;">
+                const net=t.owedToYou-t.youOwe;
+                return `<div class="hist-row dir-row ${dirCls(net)}" role="button" tabindex="0" onclick="openBillDetail(${e.id})" style="cursor:pointer;padding:12px 0;border-bottom:1px solid var(--hairline);display:flex;justify-content:space-between;align-items:center;gap:10px;">
                     <div style="min-width:0;"><div style="font-weight:600;">${esc(e.desc)}</div>
                     <div class="muted-note">Paid by ${esc(e.payer)}${dateStr ? ' • ' + esc(dateStr) : ''} • ${detail}</div>
                     <div class="muted-note">${[share, owe].filter(Boolean).join(' • ')}</div></div>
-                    <div style="font-weight:700;white-space:nowrap;">Details ›</div></div>`;
+                    <div style="display:flex;align-items:center;gap:8px;">${Math.abs(net)>0.004?dirPill(net,fmt(Math.abs(net))):''}<span style="font-weight:700;">›</span></div></div>`;
             }).join('')
             : '<div class="muted-note" style="padding:10px 0;">No transactions involving you in this group.</div>';
             openModal('groupDetailModal');
@@ -2315,10 +2351,11 @@
                 const code = m.currency || baseCurrency();
                 const mine = (m.perPerson||[]).find(p => p.name === me);
                 const items = m.items.map(it=>{ const sh=(Array.isArray(it.shares)&&it.shares.length)?it.shares.map(x=>x.name+' '+x.pct+'%').join(', '):(it.sharedBy||[]).join(', '); return `<div class="dash-row"><span>${esc(it.name)} × ${esc(String(it.qty))}<br><span class="muted-note">Shared by: ${esc(sh)}${me && (it.sharedBy||[]).includes(me) ? ' • includes you' : ''}</span></span><span style="font-weight:700;">${fmtCode(it.line,code)}</span></div>`; }).join('');
-                const people = (m.perPerson||[]).map(p=>`<div class="dash-row"><span>${esc(p.name)}${p.name===me?' (you)':''}${p.name===m.payer?' — own share':' owes '+esc(m.payer)}</span><span style="font-weight:700;">${fmtCode(p.total,code)}</span></div>`).join('');
+                const people = (m.perPerson||[]).map(p=>{ const net=p.name===m.payer?0:(m.payer===me?p.total:(p.name===me?-p.total:0));
+                    return `<div class="dash-row dir-row ${dirCls(net)}"><span>${esc(p.name)}${p.name===me?' (you)':''}${p.name===m.payer?' — own share':' owes '+esc(m.payer)}</span>${dirPill(net,fmtCode(p.total,code))}</div>`; }).join('');
                 box.innerHTML = `<div style="font-weight:700;">${esc(m.desc||rec.desc)}</div>
                     <div class="muted-note">Paid by ${esc(m.payer||rec.payer)} • ${esc(m.group||expGroup(rec))}${dateStr ? ' • ' + esc(dateStr) : ''}</div>
-                    ${mine ? `<div style="font-weight:700;margin-top:8px;">Your share: ${fmtCode(mine.total,code)}${mine.name!==m.payer ? ' — you owe ' + esc(m.payer) : ' (you paid)'}</div>` : ''}
+                    ${mine ? `<div style="font-weight:700;margin-top:10px;display:flex;align-items:center;gap:8px;flex-wrap:wrap;">Your share ${dirPill(mine.name!==m.payer?-mine.total:0,fmtCode(mine.total,code))}${mine.name!==m.payer ? '<span>you owe ' + esc(m.payer) + '</span>' : '<span>(you paid)</span>'}</div>` : ''}
                     ${billImageHTML(rec, m)}
                     <div style="margin-top:12px;">${items}</div>
                     <div class="muted-note" style="margin-top:10px;">Items ${fmtCode(m.itemsTotal,code)}${m.discount>0?' − discount '+fmtCode(m.discount,code):''} + tax ${fmtCode(m.tax,code)} + service ${fmtCode(m.service,code)} = <b>${fmtCode(m.grand,code)}</b></div>
@@ -2695,7 +2732,8 @@
             const payer=effectiveBillPayer();
             const bc=effectiveBillCurrency(((document.getElementById('billGroup')||{}).value||'General').trim()||'General');
             const rows=Object.keys(totals).sort((a,b)=>totals[b]-totals[a])
-              .map(p=>`<div class="dash-row"><span>${p===payer ? esc(p)+(p===authName?' (you)':'')+' — own share' : esc(p)+(p===authName?' (you)':'')+' owes '+esc(payer)+(payer===authName?' (you)':'')}</span><span style="font-weight:700;">${fmt(totals[p]*bc.rate)}</span></div>`).join('');
+              .map(p=>{ const net=p===payer?0:(payer===authName?totals[p]*bc.rate:(p===authName?-totals[p]*bc.rate:0));
+                return `<div class="dash-row dir-row ${dirCls(net)}"><span>${p===payer ? esc(p)+(p===authName?' (you)':'')+' — own share' : esc(p)+(p===authName?' (you)':'')+' owes '+esc(payer)+(payer===authName?' (you)':'')}</span>${dirPill(net,fmt(totals[p]*bc.rate))}</div>`; }).join('');
             const convNote = bc.code!==baseCurrency() ? `<div class="muted-note">${esc(bc.code)} ${Math.round(grand*100)/100} = <b>${fmt(Math.round(grand*bc.rate*100)/100)}</b> @ ${bc.rate} (${bc.source||'Group-agreed'}${bc.date?' '+esc(bc.date):''}) — saved in ${esc(baseCurrency())}</div>` : '';
             const bad=billItems.filter(it=>it.people.size&&!billShareValid(it));
             const warn=bad.length?`<div class="muted-note" style="color:#b91c1c;font-weight:700;">⚠ ${bad.map(it=>esc(it.name||'Item')+' totals '+Math.round(billShareTotal(it)*100)/100+'%').join(', ')} — each item must total exactly 100% before saving.</div>`:'';
@@ -2879,15 +2917,15 @@
             const box = document.getElementById('recList'); if (!box) return;
             const list = getRecurring();
             if (!list.length) { box.innerHTML = '<div class="muted-note">No recurring expenses yet.</div>'; return; }
-            box.innerHTML = list.map(r => `
-                <div class="dash-row">
+            box.innerHTML = list.map(r => { const net=r.payer===authName?r.amount:((r.people||[]).includes(authName)?-r.amount:0); return `
+                <div class="dash-row dir-row ${dirCls(net)}">
                     <div><div style="font-weight:600;">${esc(r.desc)}</div>
                     <div class="muted-note">${fmt0(r.amount)} total • day ${r.day} • paid by ${esc(r.payer)} • ${esc(r.category||'Other')}</div>
                     <div class="muted-note">Split among: ${esc((r.people||[]).join(', ') || '—')}</div>
                     <div class="muted-note">Next posts: ${esc(recNextPost(r))} · this device only</div>
                     ${recPeopleSuspect(r) ? '<div class="muted-note" style="color:#b91c1c; font-weight:700;">⚠ check people — this will not auto-post. Delete and re-add, adding exactly who shares it.</div>' : ''}</div>
-                    <button class="btn-delete" onclick="deleteRecurring(${r.id})">Remove</button>
-                </div>`).join('');
+                    <div style="display:flex;flex-direction:column;align-items:flex-end;gap:6px;">${dirPill(net,fmt0(r.amount))}<button class="btn-delete" onclick="deleteRecurring(${r.id})">Remove</button></div>
+                </div>`; }).join('');
         }
 
         // =====================================================================
@@ -2910,9 +2948,10 @@
             box.innerHTML = plan.map((p, idx) => {
                 const upi = upiFor(p.to);
                 const payLink = (upi && baseCurrency()==='INR') ? `<a class="link-pay" target="_blank" rel="noopener" href="upi://pay?pa=${encodeURIComponent(upi)}&pn=${encodeURIComponent(p.to)}&am=${p.amount.toFixed(2)}&cu=INR">Pay via UPI</a>` : '';
-                return `<div class="dash-row">
+                const net=p.to===authName?p.amount:-p.amount;
+                return `<div class="dash-row dir-row ${dirCls(net)}">
                     <div><div style="font-weight:600;">${esc(p.from)} → ${esc(p.to)}</div>
-                    <div class="muted-note">${fmt(p.amount)} · ${esc(p.group)}</div></div>
+                    <div class="muted-note">${esc(p.group)}</div><div style="margin-top:5px;">${dirPill(net,fmt(p.amount))}</div></div>
                     <div style="display:flex;gap:6px;align-items:center;">
                         ${payLink}
                         ${p.from === authName
@@ -3016,8 +3055,8 @@
                 let action = '';
                 if (val < 0) { const upi = upiFor(u); if (upi && baseCurrency()==='INR') action = `<a class="link-pay" target="_blank" rel="noopener" href="upi://pay?pa=${encodeURIComponent(upi)}&pn=${encodeURIComponent(u)}&am=${Math.abs(val).toFixed(2)}&cu=INR">Pay</a>`; }
                 else { action = `<button class="link-remind" onclick="sendRemind('${esc(u).replace(/'/g,"\\'")}',${Math.abs(val)})">Remind</button>`; }
-                html += `<div class="dash-row"><span>${text}</span>
-                    <span style="display:flex;gap:8px;align-items:center;"><span class="${cls}">${fmt(Math.abs(val))}</span>${action}</span></div>`;
+                html += `<div class="dash-row dir-row ${dirCls(val)}"><span>${text}</span>
+                    <span style="display:flex;gap:8px;align-items:center;">${dirPill(val,fmt(Math.abs(val)))}${action}</span></div>`;
             });
             box.innerHTML = html || '<div class="muted-note" style="text-align:center;padding:15px;">All settled up 🎉</div>';
         }
@@ -3169,10 +3208,10 @@
             box.innerHTML = names.map(n => {
                 const s = stats[n]; const netCls = s.net>=0?'money-plus':'money-minus';
                 const mine = n === me;
-                return `<div class="dash-row" style="${mine?'background:#eef2ff;border-radius:10px;padding-left:10px;padding-right:10px;':''}">
+                return `<div class="dash-row dir-row ${dirCls(s.net)}" style="${mine?'border-radius:10px;padding-right:10px;':''}">
                     <div><div style="font-weight:${mine?800:600};">${esc(n)}${mine?' <span class="pill">you</span>':''}</div>
                     <div class="muted-note">paid ${fmt0(s.paid)} • share ${fmt0(s.share)} • ${s.events} expense${s.events===1?'':'s'}${s.events?` • avg ${fmt0(s.avg)}`:''}</div></div>
-                    <span class="${netCls}">${s.net>=0?'+':''}${fmt0(s.net)}</span></div>`;
+                    ${dirPill(s.net,fmt0(Math.abs(s.net)))}</div>`;
             }).join('');
         }
 
@@ -3226,10 +3265,11 @@
                 const catPill = settlement ? '<span class="pill">settlement</span>' : `<span class="pill" style="background:${CAT_COLORS[expCat(e)]}22;color:${CAT_COLORS[expCat(e)]}">${esc(expCat(e))}</span>`;
                 const fxPill = (e.currency && e.origAmount != null && (e.currency !== baseCurrency() || (e.fxRate && Number(e.fxRate) !== 1)))
                     ? `<span class="pill" title="Original amount and exchange rate">${esc(e.currency)} ${esc(String(Math.round(Number(e.origAmount)*100)/100))}${e.fxRate ? ' @' + esc(String(e.fxRate)) : ''}${e.fxSource ? ' ' + esc(e.fxSource) : ''}${e.fxDate ? ' ' + esc(e.fxDate) : ''}</span>` : '';
-                return header + `<div class="hist-row" onclick="openBillDetail(${e.id})" style="cursor:pointer;padding:14px 0;border-bottom:1px solid #eee;display:flex;justify-content:space-between;align-items:center;gap:10px;">
-                    <div style="min-width:0;"><div style="font-weight:600;color:#1f2937;display:flex;gap:6px;align-items:center;flex-wrap:wrap;">${esc(e.desc)} ${catPill} ${fxPill}</div>
+                const net=(e.payer===me&&e.beneficiary!==me)?Math.abs(amt):((e.beneficiary===me&&e.payer!==me)?-Math.abs(amt):0);
+                return header + `<div class="hist-row dir-row ${dirCls(net)}" onclick="openBillDetail(${e.id})" style="cursor:pointer;padding:14px 0;border-bottom:1px solid var(--hairline);display:flex;justify-content:space-between;align-items:center;gap:10px;">
+                    <div style="min-width:0;"><div style="font-weight:600;display:flex;gap:6px;align-items:center;flex-wrap:wrap;">${esc(e.desc)} ${catPill} ${fxPill}</div>
                     <div class="muted-note">${actionText} • ${dateStr}</div></div>
-                    <div style="text-align:right;white-space:nowrap;"><div style="font-weight:700;">${fmt(amt)}</div>
+                    <div style="text-align:right;white-space:nowrap;"><div>${dirPill(net,fmt(amt))}</div>
                     <div style="margin-top:6px;"><button class="btn-edit" onclick="event.stopPropagation();openBillDetail(${e.id})">Details</button>${e.payer===authName ? `${settlement?'':`<button class="btn-edit" onclick="event.stopPropagation();openEdit(${e.id})">Edit</button>`}<button class="btn-delete" onclick="event.stopPropagation();deleteExpense(${e.id})">Delete</button>` : ''}</div></div>
                 </div>`;
             }).join('') + (totalItems > items.length ? `<button class="btn" style="margin-top:14px;" onclick="showMoreHistory()">Show more (${items.length} of ${totalItems})</button>` : '');
@@ -3289,6 +3329,11 @@
             el.innerHTML = values.map(v => `<option value="${esc(v)}" ${v===selected?'selected':''}>${esc(labelFn?labelFn(v):v)}</option>`).join('');
             if (selected && values.includes(selected)) el.value = selected;
         }
+        // Directional money: net>0 receive (teal-mint ↗), net<0 pay (coral-amber ↙)
+        function dirCls(net){ return net>0.004?'dir-recv':(net<-0.004?'dir-pay':''); }
+        function dirPill(net,text){ const k=net>0.004?'recv':(net<-0.004?'pay':'neutral');
+            const a=net>0.004?'↗':(net<-0.004?'↙':'•');
+            return `<span class="dir-pill ${k}">${a} ${text}</span>`; }
         function esc(s){ return String(s==null?'':s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'); }
         function encJs(s){ return String(s==null?'':s).replace(/\\/g,'\\\\').replace(/'/g,"\\'").replace(/&/g,'&amp;').replace(/"/g,'&quot;'); }
 
