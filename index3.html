@@ -3612,13 +3612,13 @@
       'use strict';
       function $(id){ return document.getElementById(id); }
       var steps = [
-        {sel:'#loginOverlay .modal-box', eyebrow:'Welcome', title:'Welcome to Hisab', body:'Join with your name, email and PIN — reminders come to that email. You only ever see transactions involving you.'},
-        {sel:'#tab-add .card', tab:'add', eyebrow:'Step 1 · Add or scan', title:'Add, or scan the bill', body:'Add an expense manually, or scan the bill photo and tick who shared each item. Uneven? Edit each person\u2019s % — it must total exactly 100%.'},
-        {sel:'#nav-history', tab:'history', eyebrow:'Step 2 · Full breakup', title:'Everyone sees the breakup', body:'Everyone in a bill sees all line items, who shared what, discount, tax, service and the bill photo for 3 days. Only the payer can edit — line by line, photo kept.'},
-        {sel:'#nav-dash', tab:'dash', eyebrow:'Step 3 · Direction', title:'\u2197 receive, \u2199 pay', body:'Teal-mint \u2197 means money coming to you. Coral-amber \u2199 means you pay. Tap a group to drill into its transactions.'},
-        {sel:'#tab-dash .card', tab:'dash', eyebrow:'Step 4 · Settle', title:'Settle, chapter closed', body:'Settle up finds the fewest payments. A settlement gets a navy-gold SETTLED seal — earlier pair rows are marked settled, multi-person bills stay open for others.'},
-        {sel:'#nav-profile', tab:'profile', eyebrow:'Step 5 · Pop-ups', title:'Turn on reminder pop-ups', body:'Profile \u2192 Reminder pop-ups \u2192 Enable. On iPhone, Add to Home Screen first. Email reminders still come too.'},
-        {sel:null, eyebrow:'You are set', title:'Hisab clear, dosti clear', body:'Hisab also tracks your personal expenses. Replay this tour anytime with the ? button.'}
+        {sel:'#loginOverlay .modal-box', eyebrow:'1 of 7 · Welcome', title:'Welcome to Hisab', body:'Join with your name, email and PIN — reminders come to that email. You only ever see transactions involving you.'},
+        {sel:'#tab-add .card', tab:'add', eyebrow:'2 of 7 · Step 1 · Add or scan', title:'Add, or scan the bill', body:'Add an expense manually, or scan the bill photo and tick who shared each item. Uneven? Edit each person\u2019s % — it must total exactly 100%.'},
+        {sel:'#nav-history', tab:'history', eyebrow:'3 of 7 · Step 2 · Full breakup', title:'Everyone sees the breakup', body:'Everyone in a bill sees all line items, who shared what, discount, tax, service and the bill photo for 3 days. Only the payer can edit — line by line, photo kept.'},
+        {sel:'#nav-dash', tab:'dash', eyebrow:'4 of 7 · Step 3 · Direction', title:'\u2197 receive, \u2199 pay', body:'Teal-mint \u2197 means money coming to you. Coral-amber \u2199 means you pay. Tap a group to drill into its transactions.'},
+        {sel:'#tab-dash .card', tab:'dash', eyebrow:'5 of 7 · Step 4 · Settle', title:'Settle, chapter closed', body:'Settle up finds the fewest payments. A settlement gets a navy-gold SETTLED seal — earlier pair rows are marked settled, multi-person bills stay open for others.'},
+        {sel:'#nav-profile', tab:'profile', eyebrow:'6 of 7 · Step 5 · Pop-ups', title:'Turn on reminder pop-ups', body:'Profile \u2192 Reminder pop-ups \u2192 Enable. On iPhone, Add to Home Screen first. Email reminders still come too.'},
+        {sel:null, eyebrow:'7 of 7 · You are set', title:'Hisab clear, dosti clear', body:'Hisab also tracks your personal expenses. Replay this tour anytime with the ? button.'}
       ];
       var tour=$('swTour'), spot=$('swTourSpot'), card=$('swTourCard');
       if(!tour||!card) return;
@@ -3667,5 +3667,5 @@
     })();
     </script>
 
-<div style="font-size:11px;color:#888;line-height:1.5;margin:18px 0;text-align:center;">About Hisab — Envisioned, designed & architected by <b>Somik Das</b>; implemented with <b>Meta Muse</b> under his guidance. Idea, product, privacy model, UX and QA: Somik. Code execution, deployment and audits: Meta Muse.<br><a href="https://somikds3-glitch.github.io/webportfolio/">Web portfolio</a> · <a href="https://www.linkedin.com/in/somik-das">LinkedIn</a> · <a href="mailto:somikds3@gmail.com">somikds3@gmail.com</a> · Hisab clear, dosti clear.</div></body>
+<section style="margin:24px 12px;padding:18px;border:1px solid #e5e7eb;border-radius:18px;font-size:12px;line-height:1.6;color:#555;"><h3 style="margin:0 0 8px;font-size:14px;color:#101827;">About Hisab</h3><p style="margin:0 0 10px;">Hisab clear, dosti clear — expense splitting and personal expense tracking, built for trust between friends.</p><ul style="margin:0 0 10px;padding-left:18px;"><li><b>Envisioned by Somik Das</b> — idea, product design, system architecture, privacy model, UX, feature prioritisation and QA.</li><li><b>Implemented with Meta Muse</b> — code execution, deployment, testing and audits, under Somik's guidance and direction.</li><li><b>How AI was used</b> — Somik defined every requirement and reviewed every release; Meta Muse built and verified what he specified.</li></ul><p style="margin:0;"><a href="https://somikds3-glitch.github.io/webportfolio/">Web portfolio</a> · <a href="https://www.linkedin.com/in/somik-das">LinkedIn</a> · <a href="mailto:somikds3@gmail.com">somikds3@gmail.com</a></p></section></body>
 </html>
