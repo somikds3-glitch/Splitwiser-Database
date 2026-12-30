@@ -966,6 +966,8 @@
                 <div class="selected-people" id="billPayerChip"></div>
                 <input type="search" id="billPayerSearch" class="people-search" placeholder="Search payer name…" autocomplete="off" autocapitalize="words" oninput="rafOnce('billPayerResults',renderBillPayerResults)">
                 <div id="billPayerResults" class="people-results"></div>
+                <div id="billMultiPayerBox" style="display:none;margin-top:8px;"></div>
+                <button type="button" id="billAddPayerBtn" class="btn btn-sm btn-ghost" style="margin-top:6px;" onclick="enableBillMultiPayer()">+ Paid by more than one person</button>
                 <div style="display:flex;gap:10px;margin-top:12px;">
                     <div style="flex:1"><label class="field">Group / trip</label><input list="groupList" id="billGroup" placeholder="General" value="General" oninput="rafOnce('billTotals',renderBillTotals)"></div>
                     <div style="flex:1"><label class="field">Date</label><input type="date" id="billDate"></div>
@@ -2261,6 +2263,7 @@
                 people.add(r.payer); people.add(r.beneficiary);
                 const m = r.meta;
                 if (m && Array.isArray(m.perPerson)) m.perPerson.forEach(x => { if (x && x.name) people.add(x.name); });
+                if (m && Array.isArray(m.payers)) m.payers.forEach(x => { if (x && x.name) people.add(x.name); });
                 if (m && Array.isArray(m.items)) m.items.forEach(it => {
                     if (Array.isArray(it.sharedBy)) it.sharedBy.forEach(n => people.add(n));
                     if (it.shares) Object.keys(it.shares).forEach(n => people.add(n));
@@ -2371,7 +2374,7 @@
                 const sealed=isSealedTxn(t);
                 return `<div class="hist-row dir-row ${dirCls(net)}${sealed?' sealed-row':''}" role="button" tabindex="0" onclick="openBillDetail(${e.id})" style="cursor:pointer;padding:12px 0;border-bottom:1px solid var(--hairline);display:flex;justify-content:space-between;align-items:center;gap:10px;">
                     <div style="min-width:0;"><div style="font-weight:600;">${esc(e.desc)} ${sealed?'<span class="seal-chip">✓ settled</span>':''}</div>
-                    <div class="muted-note">Paid by ${esc(e.payer)}${dateStr ? ' • ' + esc(dateStr) : ''} • ${detail}</div>
+                    <div class="muted-note">Paid by ${esc(t.meta && Array.isArray(t.meta.payers) && t.meta.payers.length ? t.meta.payers.map(x=>x.name).join(' + ') : e.payer)}${dateStr ? ' • ' + esc(dateStr) : ''} • ${detail}</div>
                     <div class="muted-note">${[share, owe].filter(Boolean).join(' • ')}</div></div>
                     <div style="display:flex;align-items:center;gap:8px;">${Math.abs(net)>0.004?dirPill(net,fmt(Math.abs(net))):''}<span style="font-weight:700;">›</span></div></div>`;
             }).join('')
@@ -2424,11 +2427,19 @@
                 const code = m.currency || baseCurrency();
                 const mine = (m.perPerson||[]).find(p => p.name === me);
                 const items = m.items.map(it=>{ const sh=(Array.isArray(it.shares)&&it.shares.length)?it.shares.map(x=>x.name+' '+x.pct+'%').join(', '):(it.sharedBy||[]).join(', '); return `<div class="dash-row"><span>${esc(it.name)} × ${esc(String(it.qty))}<br><span class="muted-note">Shared by: ${esc(sh)}${me && (it.sharedBy||[]).includes(me) ? ' • includes you' : ''}</span></span><span style="font-weight:700;">${fmtCode(it.line,code)}</span></div>`; }).join('');
-                const people = (m.perPerson||[]).map(p=>{ const net=p.name===m.payer?0:(m.payer===me?p.total:(p.name===me?-p.total:0));
+                const multiPayer = Array.isArray(m.payers) && m.payers.length > 1;
+                const people = (m.perPerson||[]).map(p=>{
+                    if (multiPayer) { const net=Number(p.net)||0;
+                        return `<div class="dash-row dir-row ${dirCls(net)}"><span>${esc(p.name)}${p.name===me?' (you)':''} — paid ${fmtCode(p.paid||0,code)} · share ${fmtCode(p.total,code)}</span>${dirPill(net,Math.abs(net)<=0.004?'settled':(net>0?'receive '+fmtCode(net,code):'pay '+fmtCode(-net,code)))}</div>`; }
+                    const net=p.name===m.payer?0:(m.payer===me?p.total:(p.name===me?-p.total:0));
                     return `<div class="dash-row dir-row ${dirCls(net)}"><span>${esc(p.name)}${p.name===me?' (you)':''}${p.name===m.payer?' — own share':' owes '+esc(m.payer)}</span>${dirPill(net,fmtCode(p.total,code))}</div>`; }).join('');
+                const paidByText = (Array.isArray(m.payers) && m.payers.length)
+                    ? m.payers.map(x=>esc(x.name)+' '+fmtCode(x.amount,code)).join(' + ') : esc(m.payer||rec.payer);
                 box.innerHTML = `<div style="font-weight:700;">${esc(m.desc||rec.desc)}</div>
-                    <div class="muted-note">Paid by ${esc(m.payer||rec.payer)} • ${esc(m.group||expGroup(rec))}${dateStr ? ' • ' + esc(dateStr) : ''}</div>
-                    ${mine ? `<div style="font-weight:700;margin-top:10px;display:flex;align-items:center;gap:8px;flex-wrap:wrap;">Your share ${dirPill(mine.name!==m.payer?-mine.total:0,fmtCode(mine.total,code))}${mine.name!==m.payer ? '<span>you owe ' + esc(m.payer) + '</span>' : '<span>(you paid)</span>'}</div>` : ''}
+                    <div class="muted-note">Paid by ${paidByText} • ${esc(m.group||expGroup(rec))}${dateStr ? ' • ' + esc(dateStr) : ''}</div>
+                    ${mine ? (multiPayer
+                        ? `<div style="font-weight:700;margin-top:10px;display:flex;align-items:center;gap:8px;flex-wrap:wrap;">Your share ${fmtCode(mine.total,code)} · you paid ${fmtCode(mine.paid||0,code)} ${dirPill(Number(mine.net)||0,Math.abs(Number(mine.net)||0)<=0.004?'settled':((Number(mine.net)||0)>0?'receive '+fmtCode(mine.net,code):'pay '+fmtCode(-mine.net,code)))}</div>`
+                        : `<div style="font-weight:700;margin-top:10px;display:flex;align-items:center;gap:8px;flex-wrap:wrap;">Your share ${dirPill(mine.name!==m.payer?-mine.total:0,fmtCode(mine.total,code))}${mine.name!==m.payer ? '<span>you owe ' + esc(m.payer) + '</span>' : '<span>(you paid)</span>'}</div>`) : ''}
                     ${billImageHTML(rec, m)}
                     <div style="margin-top:12px;">${items}</div>
                     <div class="muted-note" style="margin-top:10px;">Items ${fmtCode(m.itemsTotal,code)}${m.discount>0?' − discount '+fmtCode(m.discount,code):''} + tax ${fmtCode(m.tax,code)} + service ${fmtCode(m.service,code)} = <b>${fmtCode(m.grand,code)}</b></div>
@@ -2506,7 +2517,8 @@
         // BILL SCAN — item-level split (index3)
         // =====================================================================
         let billItems = []; // {name,qty,price,people:Set,shares:{name:pct},pctCustom:bool}
-        let billPayer = ''; // '' = logged-in user
+        let billPayer = ''; // '' = logged-in user (primary/single payer)
+        let billPayers = null; // null = single-payer mode; else [{name, amount}] amount '' = blank
         let billImage = null; // {base64,mimeType,size} — compressed JPEG
         let billEdit = null; // {stamp,category,image,currency} when editing a saved bill
         // Downscale to max 1600px and re-encode JPEG (~<700KB) before scan
@@ -2654,6 +2666,138 @@
         }
         function renderBillShareRows(i){ const box=document.getElementById('billShares-'+i); if(box&&billItems[i]) box.innerHTML=billShareRowsHTML(billItems[i],i); }
         function effectiveBillPayer(){ return billPayer || authName; }
+        // ---- Multi-payer: payment side is independent of consumption ----
+        // Guardrails: sum(paid) must equal grand total AND sum(shares) must
+        // equal grand total. Save stays blocked until both match exactly,
+        // with a specific message for each direction of mismatch.
+        // Net per person = paid - consumed (positive = receive, negative = pay).
+        function billPayersRaw(grand){
+            if (!billPayers) return [{ name: effectiveBillPayer(), amount: grand }];
+            return billPayers.map(x => ({ name: x.name,
+                amount: (x.amount === '' || x.amount == null) ? NaN : Number(x.amount) }));
+        }
+        function billPaymentCheck(grand, totals, code){
+            const payers = billPayersRaw(grand);
+            const errors = [];
+            if (!(grand > 0.005)) errors.push('Bill grand total must be more than ' + fmtCode(0, code) + ' — check items, discount and tax.');
+            const seen = new Set();
+            payers.forEach(x => {
+                if (!x.name) errors.push('Choose every payer by name.');
+                else if (seen.has(x.name)) errors.push(esc(x.name) + ' is listed as a payer twice — combine their amounts into one row.');
+                seen.add(x.name);
+                if (billPayers && !(x.amount > 0))
+                    errors.push('Enter the amount paid by ' + esc(x.name || 'each payer') + ' (or remove them).');
+            });
+            const paidSum = payers.reduce((a,x) => a + (isFinite(x.amount) ? x.amount : 0), 0);
+            const consumedSum = Object.values(totals || {}).reduce((a,b) => a + b, 0);
+            const amountsComplete = payers.every(x => isFinite(x.amount) && x.amount > 0);
+            if (amountsComplete && paidSum < grand - 0.005)
+                errors.push('Paid ' + fmtCode(paidSum, code) + ' of ' + fmtCode(grand, code) + ' — ' + fmtCode(grand - paidSum, code) + ' still to be paid by someone.');
+            if (amountsComplete && paidSum > grand + 0.005)
+                errors.push('Paid ' + fmtCode(paidSum, code) + ' of ' + fmtCode(grand, code) + ' — ' + fmtCode(paidSum - grand, code) + ' extra, reduce a payer amount.');
+            if (consumedSum < grand - 0.005)
+                errors.push('Shares total ' + fmtCode(consumedSum, code) + ' of ' + fmtCode(grand, code) + ' — ' + fmtCode(grand - consumedSum, code) + ' unassigned.');
+            if (consumedSum > grand + 0.005)
+                errors.push('Shares total ' + fmtCode(consumedSum, code) + ' of ' + fmtCode(grand, code) + ' — ' + fmtCode(consumedSum - grand, code) + ' over-assigned.');
+            const paid = {}, nets = {};
+            payers.forEach(x => { if (x.name) paid[x.name] = (paid[x.name] || 0) + (isFinite(x.amount) ? x.amount : 0); });
+            new Set([...Object.keys(paid), ...Object.keys(totals || {})]).forEach(n => {
+                nets[n] = Math.round(((paid[n] || 0) - ((totals || {})[n] || 0)) * 100) / 100;
+            });
+            return { payers, paid, paidSum, consumedSum, nets, errors, ok: !errors.length };
+        }
+        // Allocation matrix in integer cents: each payer's row sums to what
+        // they paid, each consumer's column sums to what they consumed, so
+        // existing payer/beneficiary balance + Insights maths stays exact.
+        // Self-allocation first (paid own share), then net creditors cover
+        // net debtors. Single-payer output matches the old records exactly.
+        function billAllocations(payers, totals, grand){
+            const grandC = Math.round(grand * 100);
+            const consumedC = {}, paidC = {};
+            Object.keys(totals).forEach(n => consumedC[n] = Math.round(totals[n] * 100));
+            const cDiff = grandC - Object.values(consumedC).reduce((a,b) => a + b, 0);
+            if (cDiff && Object.keys(consumedC).length) {
+                const k = Object.keys(consumedC).sort((a,b) => consumedC[b] - consumedC[a])[0];
+                consumedC[k] += cDiff;
+            }
+            payers.forEach(x => paidC[x.name] = (paidC[x.name] || 0) + Math.round(x.amount * 100));
+            const alloc = [], credit = {}, debit = {};
+            new Set([...Object.keys(paidC), ...Object.keys(consumedC)]).forEach(n => {
+                const self = Math.min(paidC[n] || 0, consumedC[n] || 0);
+                if (self > 0) alloc.push({ payer: n, beneficiary: n, amount: self / 100 });
+                credit[n] = (paidC[n] || 0) - self;
+                debit[n] = (consumedC[n] || 0) - self;
+            });
+            Object.keys(credit).filter(n => credit[n] > 0).forEach(c => {
+                Object.keys(debit).filter(n => debit[n] > 0).forEach(d => {
+                    if (credit[c] <= 0 || debit[d] <= 0) return;
+                    const amt = Math.min(credit[c], debit[d]);
+                    alloc.push({ payer: c, beneficiary: d, amount: amt / 100 });
+                    credit[c] -= amt; debit[d] -= amt;
+                });
+            });
+            return alloc;
+        }
+        function enableBillMultiPayer(){
+            if (billPayers) return;
+            const { grand } = billPersonTotals();
+            billPayers = [{ name: effectiveBillPayer(), amount: grand > 0 ? Math.round(grand * 100) / 100 : '' }];
+            renderBillMultiPayer(); scheduleBillTotals();
+            const input = document.getElementById('billPayerAddSearch');
+            if (input) input.focus();
+        }
+        function renderBillMultiPayer(){
+            const box = document.getElementById('billMultiPayerBox'); if (!box) return;
+            const multi = !!billPayers;
+            box.style.display = multi ? 'block' : 'none';
+            ['billPayerChip','billPayerSearch','billPayerResults','billAddPayerBtn'].forEach(id => {
+                const el = document.getElementById(id); if (el) el.style.display = multi ? 'none' : '';
+            });
+            if (!multi) { box.innerHTML = ''; return; }
+            const code = effectiveBillCurrency(((document.getElementById('billGroup') || {}).value || 'General').trim() || 'General').code;
+            const rows = billPayers.map((x,i) => `<div style="display:flex;gap:6px;align-items:center;margin-top:6px;">
+                <span style="flex:1;min-width:90px;font-weight:600;">${esc(x.name)}${x.name === authName ? ' (you)' : ''}</span>
+                <span class="muted-note billPayerCurrSym">paid ${esc(currSym(code).trim())}</span>
+                <input type="number" value="${x.amount === '' ? '' : esc(String(x.amount))}" min="0" step="0.01" style="width:96px;" aria-label="Amount paid by ${esc(x.name)}" oninput="setBillPayerAmount(${i},this.value)">
+                <button type="button" class="chip-remove" aria-label="Remove payer ${esc(x.name)}" onclick="removeBillPayer(${i})">×</button></div>`).join('');
+            box.innerHTML = rows + `<div class="people-picker" style="margin-top:8px;">
+                <input type="search" id="billPayerAddSearch" class="people-search" placeholder="Add another payer — search name…" autocomplete="off" autocapitalize="words" oninput="rafOnce('billPayerAddResults',renderBillPayerAddResults)">
+                <div id="billPayerAddResults" class="people-results"></div></div>
+                <p class="muted-note" style="margin-top:6px;">Amounts paid must total the bill grand total exactly — who paid is separate from who consumed.</p>`;
+        }
+        function renderBillPayerAddResults(){
+            const input = document.getElementById('billPayerAddSearch'), box = document.getElementById('billPayerAddResults');
+            if (!input || !box || !billPayers) return;
+            box.innerHTML = peopleResultsHTML(input.value,
+                fuzzyPeople(input.value, new Set(billPayers.map(x => x.name))),
+                n => `addBillPayer('${encJs(n)}')`);
+        }
+        function addBillPayer(name){
+            if (!billPayers || billPayers.some(x => x.name === name)) return;
+            billPayers.push({ name, amount: '' });
+            renderBillMultiPayer(); scheduleBillTotals();
+            const input = document.getElementById('billPayerAddSearch');
+            if (input) input.focus();
+        }
+        function removeBillPayer(i){
+            if (!billPayers) return;
+            billPayers.splice(i, 1);
+            if (billPayers.length <= 1) {
+                billPayer = billPayers.length ? billPayers[0].name : '';
+                billPayers = null;
+                renderBillPayer();
+            } else billPayer = billPayers[0].name;
+            renderBillMultiPayer(); scheduleBillTotals();
+        }
+        function setBillPayerAmount(i, val){
+            if (!billPayers || !billPayers[i]) return;
+            billPayers[i].amount = val === '' ? '' : (parseFloat(val) || 0);
+            scheduleBillTotals();
+        }
+        function resetBillPayers(){
+            billPayers = null; billPayer = '';
+            renderBillMultiPayer();
+        }
         function effectiveBillCurrency(group){
             // Editing preserves the bill's original currency/rate so an
             // item edit never silently revalues the whole bill.
@@ -2665,7 +2809,9 @@
             billEdit = { stamp: Math.floor(Number(rec.id)), category: rec.category || 'Food & Dining',
                 image: m.image || null,
                 currency: m.currency ? { code:m.currency, rate:Number(m.rate)||1, base:baseCurrency(), source:rec.fxSource||'', date:rec.fxDate||'' } : null };
-            billPayer = m.payer || rec.payer;
+            billPayer = (Array.isArray(m.payers) && m.payers.length) ? m.payers[0].name : (m.payer || rec.payer);
+            billPayers = (Array.isArray(m.payers) && m.payers.length > 1)
+                ? m.payers.map(x => ({ name: x.name, amount: Number(x.amount) || '' })) : null;
             billImage = null;
             billItems = m.items.map(it=>{
                 const people = new Set((it.sharedBy && it.sharedBy.length) ? it.sharedBy : (it.shares||[]).map(x=>x.name));
@@ -2691,11 +2837,12 @@
             document.getElementById('billEditBanner').style.display='block';
             document.getElementById('billSaveBtn').textContent='Save bill changes';
             switchTab('add'); switchAddPanel('scan');
+            renderBillMultiPayer();
             renderBillItems();
             window.scrollTo(0,0);
         }
         function cancelBillEdit(){
-            billEdit=null; billItems=[]; billImage=null; billPayer='';
+            billEdit=null; billItems=[]; billImage=null; resetBillPayers();
             document.getElementById('billEditBanner').style.display='none';
             document.getElementById('billSaveBtn').textContent='Save bill split';
             document.getElementById('billDesc').value='';
@@ -2800,17 +2947,30 @@
         function renderBillTotals(){
             updateBillCurrLabels();
             const box=document.getElementById('billTotals'); if(!box) return;
-            if(!billItems.length){ box.innerHTML=''; return; }
+            if(!billItems.length){ box.innerHTML=''; const sb=document.getElementById('billSaveBtn'); if(sb && !sb.dataset.label) sb.disabled=false; return; }
             const {totals,itemsTotal,discount,tax,service,grand}=billPersonTotals();
             const payer=effectiveBillPayer();
             const bc=effectiveBillCurrency(((document.getElementById('billGroup')||{}).value||'General').trim()||'General');
-            const rows=Object.keys(totals).sort((a,b)=>totals[b]-totals[a])
-              .map(p=>{ const net=p===payer?0:(payer===authName?totals[p]*bc.rate:(p===authName?-totals[p]*bc.rate:0));
-                return `<div class="dash-row dir-row ${dirCls(net)}"><span>${p===payer ? esc(p)+(p===authName?' (you)':'')+' — own share' : esc(p)+(p===authName?' (you)':'')+' owes '+esc(payer)+(payer===authName?' (you)':'')}</span>${dirPill(net,fmt(totals[p]*bc.rate))}</div>`; }).join('');
+            const check=billPaymentCheck(grand,totals,bc.code);
+            document.querySelectorAll('.billPayerCurrSym').forEach(el=>{ const t='paid '+currSym(bc.code).trim(); if(el.textContent!==t) el.textContent=t; });
+            const rows=billPayers
+              ? Object.keys(check.nets).sort((a,b)=>check.nets[b]-check.nets[a])
+                .map(p=>{ const net=check.nets[p];
+                  const label=Math.abs(net)<=0.004?'settled':(net>0?'receive '+fmt(net*bc.rate):'pay '+fmt(-net*bc.rate));
+                  return `<div class="dash-row dir-row ${dirCls(net)}"><span>${esc(p)}${p===authName?' (you)':''} — paid ${fmtCode(check.paid[p]||0,bc.code)} · share ${fmtCode(totals[p]||0,bc.code)}</span>${dirPill(net,label)}</div>`; }).join('')
+              : Object.keys(totals).sort((a,b)=>totals[b]-totals[a])
+                .map(p=>{ const net=p===payer?0:(payer===authName?totals[p]*bc.rate:(p===authName?-totals[p]*bc.rate:0));
+                  return `<div class="dash-row dir-row ${dirCls(net)}"><span>${p===payer ? esc(p)+(p===authName?' (you)':'')+' — own share' : esc(p)+(p===authName?' (you)':'')+' owes '+esc(payer)+(payer===authName?' (you)':'')}</span>${dirPill(net,fmt(totals[p]*bc.rate))}</div>`; }).join('');
             const convNote = bc.code!==baseCurrency() ? `<div class="muted-note">${esc(bc.code)} ${Math.round(grand*100)/100} = <b>${fmt(Math.round(grand*bc.rate*100)/100)}</b> @ ${bc.rate} (${bc.source||'Group-agreed'}${bc.date?' '+esc(bc.date):''}) — saved in ${esc(baseCurrency())}</div>` : '';
             const bad=billItems.filter(it=>it.people.size&&!billShareValid(it));
-            const warn=bad.length?`<div class="muted-note" style="color:#b91c1c;font-weight:700;">⚠ ${bad.map(it=>esc(it.name||'Item')+' totals '+Math.round(billShareTotal(it)*100)/100+'%').join(', ')} — each item must total exactly 100% before saving.</div>`:'';
-            box.innerHTML=warn+`<div class="muted-note">Paid by <b>${esc(effectiveBillPayer())}</b> · Items ${fmtCode(itemsTotal,bc.code)}${discount>0?' − discount '+fmtCode(discount,bc.code):''} + tax/service ${fmtCode(tax+service,bc.code)} = <b>${fmtCode(grand,bc.code)}</b></div>${convNote}${rows}`;
+            const warn=(bad.length?`<div class="muted-note" style="color:#b91c1c;font-weight:700;">⚠ ${bad.map(it=>esc(it.name||'Item')+' totals '+Math.round(billShareTotal(it)*100)/100+'%').join(', ')} — each item must total exactly 100% before saving.</div>`:'')
+              + check.errors.map(e=>`<div class="muted-note" style="color:#b91c1c;font-weight:700;">⚠ ${e}</div>`).join('');
+            const saveBtn=document.getElementById('billSaveBtn');
+            if(saveBtn && !saveBtn.dataset.label) saveBtn.disabled = bad.length>0 || !check.ok;
+            const paidByText=billPayers
+              ? check.payers.map(x=>esc(x.name)+' '+fmtCode(isFinite(x.amount)?x.amount:0,bc.code)).join(' + ')
+              : esc(effectiveBillPayer());
+            box.innerHTML=warn+`<div class="muted-note">Paid by <b>${paidByText}</b> · Items ${fmtCode(itemsTotal,bc.code)}${discount>0?' − discount '+fmtCode(discount,bc.code):''} + tax/service ${fmtCode(tax+service,bc.code)} = <b>${fmtCode(grand,bc.code)}</b></div>${convNote}${rows}`;
         }
         async function saveBillSplit(){
             if(!authName){ alert('Log in first.'); return; }
@@ -2822,16 +2982,16 @@
                 if(!billShareValid(it)){ alert('Percentages for "'+(it.name||'an item')+'" total '+Math.round(billShareTotal(it)*100)/100+'%. They must total exactly 100% before saving.'); return; }
             }
             const {sub,totals,itemsTotal,discount,tax,service,grand}=billPersonTotals();
-            const sum=Object.values(totals).reduce((a,b)=>a+b,0);
-            if(Math.abs(sum-grand)>0.05){ alert('Totals do not match the bill. Check items/tax.'); return; }
+            const check=billPaymentCheck(grand,totals,effectiveBillCurrency((document.getElementById('billGroup').value||'General').trim()||'General').code);
+            if(!check.ok){ alert(check.errors.map(e=>e.replace(/<[^>]*>/g,'')).join('\n')); return; }
             const desc=(document.getElementById('billDesc').value.trim()||('Bill split: '+new Date().toLocaleDateString('en-IN')));
             const billGroup=(document.getElementById('billGroup').value||'General').trim()||'General';
             const billDateVal=document.getElementById('billDate').value;
             const stamp=billEdit?billEdit.stamp:Date.now(), ts=billDateVal?new Date(billDateVal+'T12:00:00').toISOString():new Date().toISOString();
             const bcurr=effectiveBillCurrency(billGroup);
-            const billMeta={kind:'bill',version:2,desc,payer:effectiveBillPayer(),group:billGroup,date:ts,currency:bcurr.code,rate:bcurr.rate,items:billItems.map(it=>({name:String(it.name||'Item'),qty:Number(it.qty)||1,price:Number(it.price)||0,line:Math.round((Number(it.qty)||0)*(Number(it.price)||0)*100)/100,sharedBy:[...it.people],shares:[...it.people].map(n=>({name:n,pct:Math.round((Number((it.shares||{})[n])||0)*100)/100}))})),itemsTotal:Math.round(itemsTotal*100)/100,discount:Math.round(discount*100)/100,tax:Math.round(tax*100)/100,service:Math.round(service*100)/100,grand:Math.round(grand*100)/100,perPerson:Object.keys(totals).map(p=>({name:p,subtotal:Math.round((sub[p]||0)*100)/100,total:Math.round(totals[p]*100)/100}))};
-            const records=Object.keys(totals).filter(p=>totals[p]>0.005)
-              .map(p=>Object.assign(mkRec(stamp,desc+currTag(bcurr,grand),Math.round(totals[p]*bcurr.rate*100)/100,effectiveBillPayer(),p,billEdit?billEdit.category:'Food & Dining',billGroup,ts,currencyFields(bcurr,totals[p])),{meta:billMeta}));
+            const billMeta={kind:'bill',version:2,desc,payer:effectiveBillPayer(),group:billGroup,date:ts,currency:bcurr.code,rate:bcurr.rate,items:billItems.map(it=>({name:String(it.name||'Item'),qty:Number(it.qty)||1,price:Number(it.price)||0,line:Math.round((Number(it.qty)||0)*(Number(it.price)||0)*100)/100,sharedBy:[...it.people],shares:[...it.people].map(n=>({name:n,pct:Math.round((Number((it.shares||{})[n])||0)*100)/100}))})),itemsTotal:Math.round(itemsTotal*100)/100,discount:Math.round(discount*100)/100,tax:Math.round(tax*100)/100,service:Math.round(service*100)/100,grand:Math.round(grand*100)/100,payers:check.payers.map(x=>({name:x.name,amount:Math.round(x.amount*100)/100})),perPerson:Object.keys(check.nets).map(p=>({name:p,subtotal:Math.round((sub[p]||0)*100)/100,total:Math.round((totals[p]||0)*100)/100,paid:Math.round((check.paid[p]||0)*100)/100,net:check.nets[p]}))};
+            const records=billAllocations(check.payers,totals,grand)
+              .map(a=>Object.assign(mkRec(stamp,desc+currTag(bcurr,grand),Math.round(a.amount*bcurr.rate*100)/100,a.payer,a.beneficiary,billEdit?billEdit.category:'Food & Dining',billGroup,ts,currencyFields(bcurr,a.amount)),{meta:billMeta}));
             if(!records.length){ alert('Nothing to save.'); return; }
             if(!setBusy('billSaveBtn',true)) return;
             let photoNote = '';
@@ -2859,13 +3019,13 @@
                 }
                 await api('add_expense',{records});
                 alert('Bill split saved: '+fmt(Math.round(grand*bcurr.rate*100)/100)+(bcurr.code!==baseCurrency()?' ('+bcurr.code+' '+Math.round(grand*100)/100+' @ '+bcurr.rate+' '+baseCurrency()+')':'')+' across '+records.length+' people.'+photoNote);
-                billItems=[]; billImage=null; billPayer='';
+                billItems=[]; billImage=null; resetBillPayers();
                 document.getElementById('billPhoto').value=''; document.getElementById('billPreview').style.display='none';
                 document.getElementById('billDesc').value=''; document.getElementById('billDiscount').value=0; document.getElementById('billTax').value=0; document.getElementById('billService').value=0;
                 document.getElementById('billStatus').textContent='';
                 renderBillItems(); refreshData(false);
             }catch(e){ if(e.message!=='unauthorized') alert('Could not save bill split: '+e.message); }
-            finally{ setBusy('billSaveBtn',false); }
+            finally{ setBusy('billSaveBtn',false); renderBillTotals(); }
         }
 
         // =====================================================================
