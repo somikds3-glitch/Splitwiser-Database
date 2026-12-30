@@ -898,7 +898,7 @@
                         <label class="field">Paid by</label>
                         <div class="selected-people" id="expensePayerChip"></div>
                         <input type="search" id="expensePayerSearch" class="people-search" placeholder="Search payer name…" autocomplete="off" autocapitalize="words" oninput="rafOnce('expensePayerResults',renderExpensePayerResults)">
-                        <div id="expensePayerResults" class="people-results"></div>
+                        <div id="expensePayerResults" class="people-results"></div><div id="expMultiPayerBox" style="display:none;margin-top:8px;"></div><button type="button" id="expAddPayerBtn" class="btn btn-sm btn-ghost" style="margin-top:6px;" onclick="enableMultiPayer('exp')">+ Paid by more than one person</button>
                     </div>
                 </div>
 
@@ -999,7 +999,7 @@
                     <div style="flex:1"><label class="field">Paid by</label>
                         <div class="selected-people" id="recPayerChip"></div>
                         <input type="search" id="recPayerSearch" class="people-search" placeholder="Search payer name…" autocomplete="off" autocapitalize="words" oninput="rafOnce('recPayerResults',renderRecPayerResults)">
-                        <div id="recPayerResults" class="people-results"></div>
+                        <div id="recPayerResults" class="people-results"></div><div id="recMultiPayerBox" style="display:none;margin-top:8px;"></div><button type="button" id="recAddPayerBtn" class="btn btn-sm btn-ghost" style="margin-top:6px;" onclick="enableMultiPayer('rec')">+ Paid by more than one person</button>
                     </div>
                     <div style="flex:1"><label class="field">Category</label><select id="recCategory"></select></div>
                 </div>
@@ -1725,6 +1725,20 @@
                 const ts = (m === 0) ? opts.ts : addMonths(new Date(opts.ts), m).toISOString();
                 const stamp = Date.now() + m;
                 const label = N > 1 ? `${opts.desc} (${m+1}/${N})` : opts.desc;
+                if (opts.payers && opts.payers.length) {
+                    const shares={};
+                    if(opts.mode==='equal') opts.beneficiaries.forEach(b=>shares[b]=slice/opts.beneficiaries.length);
+                    else if(opts.mode==='amount') opts.beneficiaries.forEach(b=>shares[b]=(opts.custom[b]||0)/N);
+                    else if(opts.mode==='percent') opts.beneficiaries.forEach(b=>shares[b]=slice*((opts.custom[b]||0)/100));
+                    else {const t=opts.beneficiaries.reduce((a,b)=>a+(opts.custom[b]||0),0)||1;opts.beneficiaries.forEach(b=>shares[b]=slice*((opts.custom[b]||0)/t));}
+                    const payersSlice=opts.payers.map(x=>({name:x.name,amount:x.amount/N}));
+                    billAllocations(payersSlice,shares,slice).forEach(a=>{
+                        const rec=mkRec(stamp,label,a.amount,a.payer,a.beneficiary,opts.category,opts.group,ts,opts.fx?currencyFields(opts.fx,a.amount/(Number(opts.fx.rate)||1)):null);
+                        rec.meta={kind:'expense',payers:payersSlice,perPerson:Object.keys(shares).map(n=>({name:n,total:shares[n],paid:(payersSlice.find(x=>x.name===n)||{}).amount||0,net:(((payersSlice.find(x=>x.name===n)||{}).amount||0)-shares[n])}))};
+                        recordsAll.push(rec);
+                    });
+                    continue;
+                }
 
                 // compute each non-payer beneficiary's debt for this slice
                 let others = opts.beneficiaries.filter(b => b !== opts.payer);
@@ -2079,6 +2093,7 @@
             const total = (parseFloat(document.getElementById('totalAmount').value) || 0) * currRate;
             const btn = document.getElementById('saveBtn');
             renderExpenseSummary(total);
+            if(expPayers){const mc=multiPayerCheck('exp',parseFloat(document.getElementById('totalAmount').value)||0,expenseShares(parseFloat(document.getElementById('totalAmount').value)||0));updateMultiPayerCheck('exp');if(!mc.ok){bar.style.display='block';bar.className='validation-bar val-error';bar.innerText='❌ '+mc.errors.join(' ');btn.disabled=true;return false;}}
             if (selectedUsers.size === 0 || total === 0) { bar.style.display = 'none'; return true; }
             bar.style.display = 'block';
 
@@ -2121,13 +2136,15 @@
             if (!desc || !origTotal || payer === "Loading..." || !payer || selectedUsers.size === 0) { alert("Please fill description, amount, payer and at least one person."); return; }
             const curr = groupCurrency(group);
             const total = Math.round(origTotal * curr.rate * 100) / 100;
-            if (splitMode !== 'equal' && !validateMath()) { alert("Please fix the split math first."); return; }
+            if (!validateMath()) { alert("Please fix the split math first."); return; }
+            const expCheck=multiPayerCheck('exp',origTotal,expenseShares(origTotal)); if(!expCheck.ok){alert(expCheck.errors.join('\n'));return;}
 
             const ts = dateVal ? new Date(dateVal + 'T12:00:00').toISOString() : new Date().toISOString();
             const records = buildExpenseRecords({
                 desc: desc + currTag(curr, origTotal), total, payer, category, group, ts,
                 beneficiaries: Array.from(selectedUsers),
                 fx: curr,
+                payers: expCheck.payers?expCheck.payers.map(x=>({name:x.name,amount:Math.round(x.amount*curr.rate*100)/100})):null,
                 mode: splitMode, custom: (splitMode==='amount' && curr.rate!==1) ? Object.fromEntries(Object.entries(readCustom()).map(([k,v])=>[k, v*curr.rate])) : readCustom(), installments
             });
             if (!setBusy('saveBtn', true)) return;
@@ -2164,7 +2181,7 @@
             document.getElementById('desc').value = '';
             document.getElementById('totalAmount').value = ''; updateCurrPreview();
             document.getElementById('installments').value = '1';
-            selectedUsers.clear(); if (payer) selectedUsers.add(payer);
+            expPayers=null; renderMultiPayer('exp'); selectedUsers.clear(); if (payer) selectedUsers.add(payer);
             customValues = {};
             document.getElementById('peopleSearch').value = '';
             renderPeopleResults(); renderSelectedPeople(); renderExpenseSummary(0);
@@ -2483,6 +2500,8 @@
         }
         function clearEditBeneficiary() { document.getElementById('editBeneficiary').value = ''; renderEditBeneficiary(); }
         async function saveEdit() {
+            const _rec0=expenses.find(e=>String(e.id)===String(parseFloat(document.getElementById('editId').value)));
+            if(_rec0&&_rec0.meta&&Array.isArray(_rec0.meta.payers)&&_rec0.meta.payers.length>1&&_rec0.meta.kind!=='bill'){alert('This is a multi-payer expense — editing one share alone would break the paid/shares totals. Delete it and re-add with the corrected payer amounts.');return;}
             if (!document.getElementById('editBeneficiary').value) { alert('Search and select who this share is for.'); return; }
             if (!setBusy('editSaveBtn', true)) return;
             const id = parseFloat(document.getElementById('editId').value);
@@ -2512,6 +2531,42 @@
             await refreshData(false);
         }
 
+
+
+        // Generic multi-payer (manual + recurring; bill has its own above)
+        let expPayers=null, recPayers=null;
+        function multiPayers(prefix){return prefix==='exp'?expPayers:recPayers;}
+        function setMultiPayers(prefix,v){if(prefix==='exp')expPayers=v;else recPayers=v;}
+        function multiTotal(prefix){return parseFloat(document.getElementById(prefix==='exp'?'totalAmount':'recAmount').value)||0;}
+        function multiPrimary(prefix){return prefix==='exp'?effectiveExpensePayer():effectiveRecPayer();}
+        function enableMultiPayer(prefix){if(multiPayers(prefix))return;const t=multiTotal(prefix);setMultiPayers(prefix,[{name:multiPrimary(prefix),amount:t>0?t:''}]);renderMultiPayer(prefix);}
+        function renderMultiPayer(prefix){
+            const box=document.getElementById(prefix+'MultiPayerBox');if(!box)return;const list=multiPayers(prefix);
+            box.style.display=list?'block':'none';
+            [prefix==='exp'?'expensePayerChip':'recPayerChip',prefix==='exp'?'expensePayerSearch':'recPayerSearch',prefix+'AddPayerBtn'].forEach(id=>{const el=document.getElementById(id);if(el)el.style.display=list?'none':'';});
+            if(!list){box.innerHTML='';return;}
+            box.innerHTML=list.map((x,i)=>`<div style="display:flex;gap:6px;align-items:center;margin-top:6px;"><span style="flex:1;font-weight:600;">${esc(x.name)}</span><span class="muted-note">paid ₹</span><input type="number" value="${x.amount===''?'':esc(String(x.amount))}" min="0" step="0.01" style="width:96px;" oninput="setMultiPayerAmount('${prefix}',${i},this.value)"><button type="button" class="chip-remove" onclick="removeMultiPayer('${prefix}',${i})">×</button></div>`).join('')
+            +`<div class="people-picker" style="margin-top:8px;"><input type="search" id="${prefix}PayerAddSearch" class="people-search" placeholder="Add another payer — search name…" oninput="rafOnce('${prefix}PayerAddResults',()=>renderMultiPayerAddResults('${prefix}'))"><div id="${prefix}PayerAddResults" class="people-results"></div></div><p class="muted-note" style="margin-top:6px;">Amounts paid must total the expense total exactly — who paid is separate from who shared.</p><div id="${prefix}PayerCheck" class="muted-note" style="font-weight:700;"></div>`;
+            updateMultiPayerCheck(prefix);
+        }
+        function renderMultiPayerAddResults(prefix){const input=document.getElementById(prefix+'PayerAddSearch'),box=document.getElementById(prefix+'PayerAddResults');if(!input||!box)return;box.innerHTML=peopleResultsHTML(input.value,fuzzyPeople(input.value,new Set(multiPayers(prefix).map(x=>x.name))),n=>`addMultiPayer('${prefix}','${encJs(n)}')`);}
+        function addMultiPayer(prefix,name){const l=multiPayers(prefix);if(!l||l.some(x=>x.name===name))return;l.push({name,amount:''});renderMultiPayer(prefix);}
+        function removeMultiPayer(prefix,i){const l=multiPayers(prefix);l.splice(i,1);if(l.length<=1)setMultiPayers(prefix,null);renderMultiPayer(prefix);if(prefix==='exp')validateMath();}
+        function setMultiPayerAmount(prefix,i,v){const l=multiPayers(prefix);if(l&&l[i])l[i].amount=v===''?'':(parseFloat(v)||0);updateMultiPayerCheck(prefix);if(prefix==='exp')validateMath();}
+        function multiPayerCheck(prefix,total,shares){
+            const list=multiPayers(prefix);if(!list)return{ok:true,payers:null,errors:[]};
+            const errors=[];const seen=new Set();
+            list.forEach(x=>{if(seen.has(x.name))errors.push(x.name+' is listed as a payer twice — combine their amounts into one row.');seen.add(x.name);if(!(x.amount>0))errors.push('Enter the amount paid by '+x.name+' (or remove them).');});
+            const paidSum=list.reduce((a,x)=>a+(isFinite(x.amount)?x.amount:0),0);
+            const shareSum=Object.values(shares||{}).reduce((a,b)=>a+b,0);
+            const complete=list.every(x=>x.amount>0);
+            if(complete&&paidSum<total-0.005)errors.push('Paid '+fmt(paidSum)+' of '+fmt(total)+' — '+fmt(total-paidSum)+' still to be paid by someone.');
+            if(complete&&paidSum>total+0.005)errors.push('Paid '+fmt(paidSum)+' of '+fmt(total)+' — '+fmt(paidSum-total)+' extra, reduce a payer amount.');
+            if(shares&&shareSum<total-0.005)errors.push('Shares total '+fmt(shareSum)+' of '+fmt(total)+' — '+fmt(total-shareSum)+' unassigned.');
+            if(shares&&shareSum>total+0.005)errors.push('Shares total '+fmt(shareSum)+' of '+fmt(total)+' — '+fmt(shareSum-total)+' over-assigned.');
+            return{ok:!errors.length,errors,payers:list.map(x=>({name:x.name,amount:Number(x.amount)}))};
+        }
+        function updateMultiPayerCheck(prefix){const el=document.getElementById(prefix+'PayerCheck');if(!el)return;const t=multiTotal(prefix);const shares=prefix==='exp'?expenseShares(t):null;const c=multiPayerCheck(prefix,t,shares);el.textContent=c.ok?'✅ Paid total matches.':c.errors.join(' ');el.style.color=c.ok?'':'#b91c1c';}
 
         // =====================================================================
         // BILL SCAN — item-level split (index3)
@@ -3093,15 +3148,20 @@
             const category = document.getElementById('recCategory').value;
             if (!desc || !amount || !payer) { alert("Please fill description, total paid and payer."); return; }
             const others = Array.from(recSelected).filter(n => n !== payer);
-            if (!others.length) { alert("Add at least one other person who shares this — registry members are never added automatically."); return; }
-            if (payer !== authName && !others.includes(authName)) { alert("Add yourself too — you can only set up a recurring payment by someone else if you share it."); return; }
+            const recSharers = Array.from(new Set([payer, ...Array.from(recSelected)]));
+            const recShares={}; recSharers.forEach(n=>recShares[n]=amount/recSharers.length);
+            const recCheck=multiPayerCheck('rec',amount,recShares);
+            if(!recCheck.ok){alert(recCheck.errors.join('\n'));return;}
+            if (!others.length && !recCheck.payers) { alert("Add at least one other person who shares this — registry members are never added automatically."); return; }
+            const recPayerNames=recCheck.payers?recCheck.payers.map(x=>x.name):[payer];
+            if (!recPayerNames.includes(authName) && !recSharers.includes(authName)) { alert("Add yourself too — you can only set up a recurring payment by someone else if you share it."); return; }
             if (!setBusy('recSaveBtn', true)) return;
-            const people = [payer, ...others];
+            const people = recSharers;
             const list = getRecurring();
-            list.push({ id: Date.now(), desc, amount, day, payer, category, people, lastPosted: null });
+            list.push({ id: Date.now(), desc, amount, day, payer, payers: recCheck.payers, category, people, lastPosted: null });
             setRecurring(list);
             document.getElementById('recDesc').value=''; document.getElementById('recAmount').value='';
-            recSelected.clear(); document.getElementById('recSearch').value=''; renderRecPeople();
+            recPayers=null; renderMultiPayer('rec'); recSelected.clear(); document.getElementById('recSearch').value=''; renderRecPeople();
             renderRecurring();
             try { await processRecurring(); } finally { setBusy('recSaveBtn', false); } // post immediately if due this month
         }
@@ -3118,17 +3178,19 @@
                 const now = new Date(); const mk = monthKey(now);
                 let changed = false, posted = false;
                 for (const r of list) {
-                    if (r.payer !== authName && !(r.people||[]).includes(authName)) continue; // only when I'm involved
+                    const rPayers=(r.payers&&r.payers.length)?r.payers.map(x=>x.name):[r.payer];
+                    if (!rPayers.includes(authName) && !(r.people||[]).includes(authName)) continue;
                     if (r.lastPosted === mk) continue;
                     if (now.getDate() < r.day) continue;
                     if (recPeopleSuspect(r)) continue; // empty or whole-registry: never expand, never auto-post
                     const valid = r.people.filter(p => userNames().includes(p));
-                    if (valid.length < 2 || !valid.includes(r.payer)) continue;
+                    if (valid.length < 1) continue;
+                    if(r.payers){const ps=r.payers.reduce((a,x)=>a+Number(x.amount||0),0); if(Math.abs(ps-r.amount)>0.005) continue;}
                     const ts = new Date(now.getFullYear(), now.getMonth(), r.day, 12).toISOString();
                     const records = buildExpenseRecords({
                         desc: r.desc + ' (auto)', total: r.amount, payer: r.payer,
                         category: r.category || 'Other', group: 'General', ts,
-                        beneficiaries: valid, mode: 'equal', custom: {}, installments: 1
+                        beneficiaries: valid, payers: r.payers||null, mode: 'equal', custom: {}, installments: 1
                     });
                     try {
                         await api('add_expense', { records });
@@ -3153,7 +3215,7 @@
             box.innerHTML = list.map(r => { const net=r.payer===authName?r.amount:((r.people||[]).includes(authName)?-r.amount:0); return `
                 <div class="dash-row dir-row ${dirCls(net)}">
                     <div><div style="font-weight:600;">${esc(r.desc)}</div>
-                    <div class="muted-note">${fmt0(r.amount)} total • day ${r.day} • paid by ${esc(r.payer)} • ${esc(r.category||'Other')}</div>
+                    <div class="muted-note">${fmt0(r.amount)} total • day ${r.day} • paid by ${esc((r.payers&&r.payers.length)?r.payers.map(x=>x.name+' '+fmt0(x.amount)).join(' + '):r.payer)} • ${esc(r.category||'Other')}</div>
                     <div class="muted-note">Split among: ${esc((r.people||[]).join(', ') || '—')}</div>
                     <div class="muted-note">Next posts: ${esc(recNextPost(r))} · this device only</div>
                     ${recPeopleSuspect(r) ? '<div class="muted-note" style="color:#b91c1c; font-weight:700;">⚠ check people — this will not auto-post. Delete and re-add, adding exactly who shares it.</div>' : ''}</div>
